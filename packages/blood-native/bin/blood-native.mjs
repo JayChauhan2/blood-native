@@ -40,7 +40,7 @@ const commands = {
     const { createApp } = await import('../tools/create.mjs')
     const folder = resolve(positionals[0])
     createApp(folder, { install: values.install, say })
-    say(`\nMade ${basename(folder)}. Next:\n\n  cd ${positionals[0]}${values.install ? '' : '\n  npm install'}\n  npx expo start\n`)
+    say(`\nMade ${basename(folder)}. Next:\n\n  cd ${quoted(positionals[0])}${values.install ? '' : '\n  npm install'}\n  npx expo start\n`)
   },
 
   async test() {
@@ -90,6 +90,10 @@ function options() {
     allowPositionals: true,
     options: { project: { type: 'string', default: '.' }, port: { type: 'string', default: '4800' } },
   })
+}
+
+function quoted(path) {
+  return /\s/.test(path) ? `"${path}"` : path
 }
 
 function portFrom(text) {
