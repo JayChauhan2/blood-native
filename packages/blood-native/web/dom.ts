@@ -43,7 +43,7 @@ export class DomFabric {
   private send: Send = () => {}
   private animation: Props | null = null
   private held: Node | null = null
-  private keyed: Node | null = null
+  private keyed: { node: Node; key: string } | null = null
   private quiet = true
 
   constructor(
@@ -58,7 +58,7 @@ export class DomFabric {
     addEventListener('resize', () => this.measure())
     root.addEventListener('keydown', (event) => this.key(event))
     addEventListener('keyup', (event) => {
-      if (PRESS_KEYS.includes(event.key)) this.touchKeyed('topTouchEnd')
+      if (event.key === this.keyed?.key) this.touchKeyed('topTouchEnd')
     })
     root.addEventListener('focusout', () => this.touchKeyed('topTouchCancel'))
   }
@@ -369,13 +369,13 @@ export class DomFabric {
     if (!node || !pressable(node.props) || !PRESS_KEYS.includes(event.key)) return
     event.preventDefault()
     if (event.repeat || this.keyed || this.held) return
-    this.keyed = node
+    this.keyed = { node, key: event.key }
     this.touchKeyed('topTouchStart')
   }
 
   private touchKeyed(type: string): void {
-    const node = this.keyed
-    if (!node) return
+    if (!this.keyed) return
+    const { node } = this.keyed
     if (type !== 'topTouchStart') this.keyed = null
     const [x, y, width, height] = this.getBoundingClientRect(node)
     this.touched(node, type, x + width / 2, y + height / 2)
