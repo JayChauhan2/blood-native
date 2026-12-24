@@ -4,13 +4,13 @@ namespace native
 pub enum Brush { Inherit, None, Current, Solid(Color) }
 
 @derive(Copy, Eq)
-pub enum FillRule { Nonzero, Evenodd }
+pub enum FillRule { Inherit, Nonzero, Evenodd }
 
 @derive(Copy, Eq)
-pub enum LineCap { Butt, Round, Square }
+pub enum LineCap { Inherit, Butt, Round, Square }
 
 @derive(Copy, Eq)
-pub enum LineJoin { Miter, Round, Bevel }
+pub enum LineJoin { Inherit, Miter, Round, Bevel }
 
 @derive(Copy, Eq)
 pub enum SvgFit { Meet, Slice, None }
@@ -31,12 +31,12 @@ pub struct Svg {
 pub struct Shape {
     pub fill: Brush = .Inherit
     pub fill_opacity: f32 = UNSET
-    pub fill_rule: FillRule = .Nonzero
+    pub fill_rule: FillRule = .Inherit
     pub stroke: Brush = .Inherit
     pub stroke_opacity: f32 = UNSET
     pub stroke_width: f32 = UNSET
-    pub stroke_cap: LineCap = .Butt
-    pub stroke_join: LineJoin = .Miter
+    pub stroke_cap: LineCap = .Inherit
+    pub stroke_join: LineJoin = .Inherit
     pub stroke_miter: f32 = UNSET
     pub opacity: f32 = UNSET
 }
@@ -148,8 +148,8 @@ priv fn apply_shape<Msg>(mut v: View<Msg>, node: u32, s: Shape) {
         v.set_num(node, K_FILL_OPACITY, s.fill_opacity)
         push_prop(mut list, "fillOpacity")
     }
-    if !(s.fill_rule is .Nonzero) {
-        v.set_num(node, K_FILL_RULE, 0.0)
+    if !(s.fill_rule is .Inherit) {
+        v.set_num(node, K_FILL_RULE, if s.fill_rule is .Evenodd { 0.0 } else { 1.0 })
         push_prop(mut list, "fillRule")
     }
     set_brush(mut v, node, K_STROKE, "stroke", s.stroke, mut list)
@@ -161,12 +161,22 @@ priv fn apply_shape<Msg>(mut v: View<Msg>, node: u32, s: Shape) {
         v.set_num(node, K_STROKE_WIDTH, s.stroke_width)
         push_prop(mut list, "strokeWidth")
     }
-    if !(s.stroke_cap is .Butt) {
-        v.set_num(node, K_STROKE_LINECAP, if s.stroke_cap is .Round { 1.0 } else { 2.0 })
+    if !(s.stroke_cap is .Inherit) {
+        v.set_num(node, K_STROKE_LINECAP, match s.stroke_cap {
+            .Butt => 0.0
+            .Round => 1.0
+            .Square => 2.0
+            .Inherit => 0.0
+        })
         push_prop(mut list, "strokeLinecap")
     }
-    if !(s.stroke_join is .Miter) {
-        v.set_num(node, K_STROKE_LINEJOIN, if s.stroke_join is .Round { 1.0 } else { 2.0 })
+    if !(s.stroke_join is .Inherit) {
+        v.set_num(node, K_STROKE_LINEJOIN, match s.stroke_join {
+            .Miter => 0.0
+            .Round => 1.0
+            .Bevel => 2.0
+            .Inherit => 0.0
+        })
         push_prop(mut list, "strokeLinejoin")
     }
     if s.stroke_miter != UNSET {

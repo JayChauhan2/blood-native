@@ -182,6 +182,12 @@ test('web DomFabric renders SVG nodes with XML namespace and attributes', () => 
     assert.equal(pathEl.attrs.get('stroke'), 'currentColor')
     assert.equal(pathEl.attrs.get('stroke-width'), '2')
     assert.equal(pathEl.attrs.get('stroke-linecap'), 'round')
+
+    const noFit = dom.cloneNodeWithNewProps(svg, { meetOrSlice: 2 })
+    const set2 = dom.createChildSet()
+    dom.appendChildToSet(set2, noFit)
+    dom.completeRoot(1, set2)
+    assert.equal(svgEl.attrs.get('preserveAspectRatio'), 'none')
   } finally {
     Object.assign(globalThis, previous)
   }

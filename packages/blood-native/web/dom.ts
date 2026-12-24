@@ -286,7 +286,8 @@ export class DomFabric {
       if (props.vbWidth !== undefined && props.vbHeight !== undefined) {
         element.setAttribute('viewBox', `${props.minX ?? 0} ${props.minY ?? 0} ${props.vbWidth} ${props.vbHeight}`)
       }
-      element.setAttribute('preserveAspectRatio', `${props.align ?? 'xMidYMid'} ${MEET_OR_SLICE[props.meetOrSlice ?? 0] ?? 'meet'}`)
+      const fit = props.meetOrSlice ?? 0
+      element.setAttribute('preserveAspectRatio', fit === 2 ? 'none' : `${props.align ?? 'xMidYMid'} ${MEET_OR_SLICE[fit] ?? 'meet'}`)
     } else if (family.view === 'Image') {
       const uri = props.source?.[0]?.uri
       if (uri) next.backgroundImage = `url(${JSON.stringify(uri)})`

@@ -64,3 +64,51 @@ test "svg updates brushes and adds and drops child shapes" {
     assert t.prop("icon/g/box", "rx") == "4.0"
     assert t.prop("icon/g/slash", "strokeWidth") == "1.5"
 }
+
+@derive(Eq)
+enum ResetMsg { Override, Inherit }
+
+struct ResetState { custom: bool = false }
+
+priv fn draw_reset(s: ResetState, mut v: View<ResetMsg>) {
+    v.svg("icon", Svg { width: 24.0, height: 24.0 }, Style {}) { v =>
+        v.svg_group("g", Shape { fill: .Solid(rgb(0x111111)), fill_rule: .Evenodd, stroke: .Solid(rgb(0x222222)), stroke_width: 4.0, stroke_cap: .Round, stroke_join: .Round }) { v =>
+            v.path("child", "M0 0L10 10", if s.custom {
+                Shape { fill: .Solid(WHITE), fill_rule: .Nonzero, stroke_width: 2.0, stroke_cap: .Butt, stroke_join: .Miter }
+            } else {
+                Shape {}
+            })
+        }
+    }
+    v.button("override", "Override", .Override, Style {})
+    v.button("inherit", "Inherit", .Inherit, Style {})
+}
+
+priv fn on_reset(mut s: ResetState, move msg: ResetMsg, mut _: Cmds<ResetMsg>) {
+    match move msg {
+        .Override => { s.custom = true }
+        .Inherit => { s.custom = false }
+    }
+}
+
+test "svg child overrides default enums and resets native ownership on inherit" {
+    let t = Test.open<ResetState, ResetMsg>(ResetState {}, draw_reset, on_reset)
+    assert t.prop("icon/g/child", "propList") == ""
+    assert t.prop("icon/g/child", "strokeWidth") == ""
+
+    t.tap("override")
+    assert t.prop("icon/g/child", "fillRule") == "1.0"
+    assert t.prop("icon/g/child", "strokeLinecap") == "0.0"
+    assert t.prop("icon/g/child", "strokeLinejoin") == "0.0"
+    assert t.prop("icon/g/child", "strokeWidth") == "2.0"
+    assert t.prop("icon/g/child", "propList").contains("\"fillRule\"")
+    assert t.prop("icon/g/child", "propList").contains("\"strokeLinecap\"")
+    assert t.prop("icon/g/child", "propList").contains("\"strokeLinejoin\"")
+    let custom_slot = t.app.view.tree.nodes[t.app.view.tree.find(Id.of("icon/g/child")).to_u64()].slot
+
+    t.tap("inherit")
+    assert t.prop("icon/g/child", "propList") == ""
+    assert t.prop("icon/g/child", "strokeWidth") == ""
+    let reset_slot = t.app.view.tree.nodes[t.app.view.tree.find(Id.of("icon/g/child")).to_u64()].slot
+    assert reset_slot != custom_slot
+}
