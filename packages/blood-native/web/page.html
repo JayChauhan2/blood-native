@@ -26,6 +26,7 @@ body { display: grid; place-items: center; background: light-dark(#e9e4e4, #1410
 .bn-scroll.bn-bare { scrollbar-width: none; }
 .bn-scroll > .bn-view:first-child { margin-top: var(--under, 0); }
 .bn-image { background-position: center; background-repeat: no-repeat; }
+.bn-svg { flex-shrink: 0; overflow: hidden; }
 .bn-input { flex-shrink: 0; min-width: 0; border: 0 solid; outline: 0; background: none; padding: 0; font: inherit; font-size: 14px; color: light-dark(#000, #fff); resize: none; user-select: text; -webkit-user-select: text; }
 .bn-input::placeholder { color: var(--hint, #8e8e93); opacity: 1; }
 .bn-switch { appearance: none; margin: 0; flex-shrink: 0; position: relative; width: 63px; height: 28px; border-radius: 14px; background: light-dark(#e3e0e1, #39363a); transition: background .25s; }

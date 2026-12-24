@@ -119,7 +119,7 @@ priv fn write_attr(mut w: Wire, t: Tree, at: u32) {
     let i = at.to_u64()
     let kind = t.attrs[i].kind
     w.word(t.attrs[i].key | (kind << 16))
-    if kind == T_NUM || kind == T_NAME || kind == T_COLOR || kind == T_COLORS || kind == T_PCT {
+    if kind == T_NUM || kind == T_NAME || kind == T_COLOR || kind == T_COLORS || kind == T_PCT || kind == T_BRUSH {
         w.word(t.attrs[i].bits)
     } else if kind == T_STR || kind == T_JSON || kind == T_ASSET {
         let from = t.attrs[i].from.to_u64()

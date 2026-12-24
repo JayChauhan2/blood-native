@@ -1,0 +1,181 @@
+namespace native
+
+@derive(Copy, Eq)
+pub enum Brush { Inherit, None, Current, Solid(Color) }
+
+@derive(Copy, Eq)
+pub enum FillRule { Nonzero, Evenodd }
+
+@derive(Copy, Eq)
+pub enum LineCap { Butt, Round, Square }
+
+@derive(Copy, Eq)
+pub enum LineJoin { Miter, Round, Bevel }
+
+@derive(Copy, Eq)
+pub enum SvgFit { Meet, Slice, None }
+
+pub struct Svg {
+    pub width: f32 = 24.0
+    pub height: f32 = 24.0
+    pub min_x: f32 = 0.0
+    pub min_y: f32 = 0.0
+    pub vb_width: f32 = UNSET
+    pub vb_height: f32 = UNSET
+    pub align: str = "xMidYMid"
+    pub fit: SvgFit = .Meet
+    pub color: Color = Color { argb: 0 }
+}
+
+@derive(Copy, Eq)
+pub struct Shape {
+    pub fill: Brush = .Inherit
+    pub fill_opacity: f32 = UNSET
+    pub fill_rule: FillRule = .Nonzero
+    pub stroke: Brush = .Inherit
+    pub stroke_opacity: f32 = UNSET
+    pub stroke_width: f32 = UNSET
+    pub stroke_cap: LineCap = .Butt
+    pub stroke_join: LineJoin = .Miter
+    pub stroke_miter: f32 = UNSET
+    pub opacity: f32 = UNSET
+}
+
+pub fn View.svg_begin<Msg>(mut v: View<Msg>, key: str, svg: Svg, s: Style) -> u32 {
+    let w = if s.width != UNSET { s.width } else { svg.width }
+    let h = if s.height != UNSET { s.height } else { svg.height }
+    let vb_w = if svg.vb_width != UNSET { svg.vb_width } else { w }
+    let vb_h = if svg.vb_height != UNSET { svg.vb_height } else { h }
+    let view = if v.env.platform is .Android { V_SVG_ANDROID } else { V_SVG }
+    let overflow: Overflow = .Hidden
+    let i = v.begin(key, view, Style { width: w, height: h, overflow, color: CLEAR, ..s })
+    v.set_num(i, K_BB_WIDTH, w)
+    v.set_num(i, K_BB_HEIGHT, h)
+    v.set_num(i, K_MIN_X, svg.min_x)
+    v.set_num(i, K_MIN_Y, svg.min_y)
+    v.set_num(i, K_VB_WIDTH, vb_w)
+    v.set_num(i, K_VB_HEIGHT, vb_h)
+    v.set_str(i, K_ALIGN, svg.align)
+    v.set_num(i, K_MEET_OR_SLICE, match svg.fit {
+        .Meet => 0.0
+        .Slice => 1.0
+        .None => 2.0
+    })
+    let tint = if svg.color.argb != 0 { svg.color } else { s.color }
+    if tint.argb != 0 { v.set_color(i, K_COLOR, tint) }
+    i
+}
+
+pub fn View.svg<Msg>(mut v: View<Msg>, key: str, svg: Svg, s: Style, body: |mut View<Msg>| -> ()) {
+    let _ = v.svg_begin(key, svg, s)
+    defer v.close()
+    if !v.skips() { body(mut v) }
+}
+
+pub fn View.svg_group_begin<Msg>(mut v: View<Msg>, key: str, shape: Shape) -> u32 {
+    let i = v.begin(key, V_SVG_GROUP, Style {})
+    apply_shape(mut v, i, shape)
+    i
+}
+
+pub fn View.svg_group<Msg>(mut v: View<Msg>, key: str, shape: Shape, body: |mut View<Msg>| -> ()) {
+    let _ = v.svg_group_begin(key, shape)
+    defer v.close()
+    if !v.skips() { body(mut v) }
+}
+
+pub fn View.path<Msg>(mut v: View<Msg>, key: str, d: str, shape: Shape) {
+    let i = v.leaf(key, V_SVG_PATH, Style {})
+    v.set_str(i, K_D, d)
+    apply_shape(mut v, i, shape)
+}
+
+pub fn View.circle<Msg>(mut v: View<Msg>, key: str, cx: f32, cy: f32, r: f32, shape: Shape) {
+    let i = v.leaf(key, V_SVG_CIRCLE, Style {})
+    v.set_num(i, K_CX, cx)
+    v.set_num(i, K_CY, cy)
+    v.set_num(i, K_R, r)
+    apply_shape(mut v, i, shape)
+}
+
+pub fn View.rect<Msg>(mut v: View<Msg>, key: str, x: f32, y: f32, width: f32, height: f32, rx: f32, ry: f32, shape: Shape) {
+    let i = v.leaf(key, V_SVG_RECT, Style {})
+    v.set_num(i, K_X, x)
+    v.set_num(i, K_Y, y)
+    v.set_num(i, K_WIDTH, width)
+    v.set_num(i, K_HEIGHT, height)
+    if rx > 0.0 { v.set_num(i, K_RX, rx) }
+    if ry > 0.0 { v.set_num(i, K_RY, ry) }
+    apply_shape(mut v, i, shape)
+}
+
+pub fn View.line<Msg>(mut v: View<Msg>, key: str, x1: f32, y1: f32, x2: f32, y2: f32, shape: Shape) {
+    let i = v.leaf(key, V_SVG_LINE, Style {})
+    v.set_num(i, K_X1, x1)
+    v.set_num(i, K_Y1, y1)
+    v.set_num(i, K_X2, x2)
+    v.set_num(i, K_Y2, y2)
+    apply_shape(mut v, i, shape)
+}
+
+priv fn push_prop(mut list: str, name: str) {
+    if list.len() > 1 { list.push(",") }
+    list.push("\"$name\"")
+}
+
+priv fn set_brush<Msg>(mut v: View<Msg>, node: u32, key: u32, name: str, b: Brush, mut list: str) {
+    match b {
+        .Inherit => ()
+        .None => {
+            v.set_brush_none(node, key)
+            push_prop(mut list, name)
+        }
+        .Current => {
+            v.set_brush_current(node, key)
+            push_prop(mut list, name)
+        }
+        .Solid(c) => {
+            v.set_brush(node, key, c)
+            push_prop(mut list, name)
+        }
+    }
+}
+
+priv fn apply_shape<Msg>(mut v: View<Msg>, node: u32, s: Shape) {
+    let list = "["
+    set_brush(mut v, node, K_FILL, "fill", s.fill, mut list)
+    if s.fill_opacity != UNSET {
+        v.set_num(node, K_FILL_OPACITY, s.fill_opacity)
+        push_prop(mut list, "fillOpacity")
+    }
+    if !(s.fill_rule is .Nonzero) {
+        v.set_num(node, K_FILL_RULE, 0.0)
+        push_prop(mut list, "fillRule")
+    }
+    set_brush(mut v, node, K_STROKE, "stroke", s.stroke, mut list)
+    if s.stroke_opacity != UNSET {
+        v.set_num(node, K_STROKE_OPACITY, s.stroke_opacity)
+        push_prop(mut list, "strokeOpacity")
+    }
+    if s.stroke_width != UNSET {
+        v.set_num(node, K_STROKE_WIDTH, s.stroke_width)
+        push_prop(mut list, "strokeWidth")
+    }
+    if !(s.stroke_cap is .Butt) {
+        v.set_num(node, K_STROKE_LINECAP, if s.stroke_cap is .Round { 1.0 } else { 2.0 })
+        push_prop(mut list, "strokeLinecap")
+    }
+    if !(s.stroke_join is .Miter) {
+        v.set_num(node, K_STROKE_LINEJOIN, if s.stroke_join is .Round { 1.0 } else { 2.0 })
+        push_prop(mut list, "strokeLinejoin")
+    }
+    if s.stroke_miter != UNSET {
+        v.set_num(node, K_STROKE_MITERLIMIT, s.stroke_miter)
+        push_prop(mut list, "strokeMiterlimit")
+    }
+    if s.opacity != UNSET { v.set_num(node, K_OPACITY, s.opacity) }
+    if list.len() > 1 {
+        list.push("]")
+        v.set_json(node, K_PROP_LIST, list)
+    }
+}

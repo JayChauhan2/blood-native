@@ -211,6 +211,20 @@ v.image("map", "asset:map.png", .Contain, native.Style { height: 120.0 })
 
 `asset:map.png` is the file `assets/map.png`. Add `map@2x.png` and `map@3x.png` next to it for sharper screens.
 
+For vector graphics and icons, `v.svg` draws native SVG nodes (`v.path`, `v.circle`, `v.rect`, `v.line`, `v.svg_group`) backed by `react-native-svg` on iOS and Android and `<svg>` in the browser. Set `color` on `Svg` or `Style` to drive `.Current` (`currentColor`) brushes:
+
+```blood
+v.svg("heart", native.Svg { width: 24.0, height: 24.0, vb_width: 24.0, vb_height: 24.0, color: BLOOD }, native.Style {}) { v =>
+    v.path("shape", "M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z", native.Shape {
+        fill: .None
+        stroke: .Current
+        stroke_width: 2.0
+        stroke_cap: .Round
+        stroke_join: .Round
+    })
+}
+```
+
 ## Scrolling and lists
 
 `v.scroll` draws everything in it. `v.list` draws only the rows on screen and a few around them, so it can be as long as you like. Its rows all have the same height.

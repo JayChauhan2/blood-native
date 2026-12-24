@@ -47,6 +47,9 @@ enum Kind {
   NameList,
   Asset,
   Colors,
+  BrushNone,
+  BrushCurrent,
+  Brush,
 }
 
 enum Ev {
@@ -282,6 +285,12 @@ export class Host {
         return this.device.asset(out.str())
       case Kind.Colors:
         return [this.color(out.word())]
+      case Kind.BrushNone:
+        return { type: 0, payload: 0 }
+      case Kind.BrushCurrent:
+        return { type: 2 }
+      case Kind.Brush:
+        return { type: 0, payload: this.color(out.word()) }
       default:
         return null
     }

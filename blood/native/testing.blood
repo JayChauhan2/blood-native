@@ -55,7 +55,9 @@ priv fn Mirror.value(m: Mirror, mut o: Ops, w: Vec<u32>, kind: u32) -> str {
     if kind == T_AUTO { return "auto" }
     if kind == T_STR || kind == T_JSON || kind == T_ASSET { return o.str(w) }
     if kind == T_NAME { return m.names[o.next(w).to_u64()].clone() }
-    if kind == T_COLOR || kind == T_COLORS { return "#${o.next(w)}" }
+    if kind == T_COLOR || kind == T_COLORS || kind == T_BRUSH { return "#${o.next(w)}" }
+    if kind == T_BRUSH_NONE { return "none" }
+    if kind == T_BRUSH_CURRENT { return "currentColor" }
     let count = if kind == T_TRANSFORM { 4 } else if kind == T_NAME_LIST { o.next(w) } else { 3 }
     let out = ""
     for _ in 0..count { out.push("${o.next(w)} ") }
