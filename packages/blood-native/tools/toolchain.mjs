@@ -9,9 +9,13 @@ export const TESTED_BLOOD = '0.0.22'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 
-export function onPath(name) {
+function onPathAll(name) {
   const folders = (process.env.PATH ?? '').split(delimiter).filter((folder) => folder && !/node_modules/.test(folder))
-  return folders.map((folder) => join(folder, name)).find((path) => existsSync(path)) ?? null
+  return folders.map((folder) => join(folder, name)).filter((path) => existsSync(path))
+}
+
+export function onPath(name) {
+  return onPathAll(name)[0] ?? null
 }
 
 export function findBlood() {
@@ -45,7 +49,7 @@ function javaVersion(java) {
 }
 
 export function findJdk() {
-  const candidates = [process.env.JAVA_HOME && join(process.env.JAVA_HOME, 'bin/java'), onPath('java')]
+  const candidates = [process.env.JAVA_HOME && join(process.env.JAVA_HOME, 'bin/java'), ...onPathAll('java')]
   return candidates.find((java) => java && existsSync(java) && javaVersion(java)) ?? null
 }
 

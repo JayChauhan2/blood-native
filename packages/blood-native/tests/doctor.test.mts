@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { chmodSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
-import { dirname, join } from 'node:path'
+import { delimiter, dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { examine } from '../tools/doctor.mjs'
 import { findJdk, jdkVersion } from '../tools/toolchain.mjs'
@@ -68,6 +68,22 @@ test('findJdk falls back to java on PATH', () => {
   const bin = join(path, 'java')
   script(bin, 'echo "openjdk 17.0.1"')
   const restore = setEnv({ JAVA_HOME: undefined, PATH: path })
+  try {
+    assert.equal(findJdk(), bin)
+  } finally {
+    restore()
+  }
+})
+
+test('findJdk skips a non-runnable java earlier on PATH', () => {
+  const root = folder()
+  const first = join(root, 'first')
+  mkdirSync(first)
+  writeFileSync(join(first, 'java'), 'not executable')
+  const second = join(root, 'second')
+  const bin = join(second, 'java')
+  script(bin, 'echo "openjdk 17.0.1"')
+  const restore = setEnv({ JAVA_HOME: undefined, PATH: `${first}${delimiter}${second}` })
   try {
     assert.equal(findJdk(), bin)
   } finally {
