@@ -1,7 +1,7 @@
 import { spawnSync } from 'node:child_process'
 import { basename } from 'node:path'
 import { paint } from './color.mjs'
-import { bloodVersion, findBlood, findNdk, findWasm2js, findWasmTools, TESTED_BLOOD } from './toolchain.mjs'
+import { bloodVersion, findBlood, findJdk, findNdk, findWasm2js, findWasmTools, jdkVersion, TESTED_BLOOD } from './toolchain.mjs'
 
 const attempt = (run) => {
   try {
@@ -50,6 +50,10 @@ export function examine(say) {
   } else {
     later('Xcode', 'iOS builds need a Mac')
   }
+  const jdk = findJdk()
+  const jdkVersionResult = jdk ? attempt(() => jdkVersion(jdk)) : null
+  if (jdkVersionResult && !jdkVersionResult.error) good('JDK', `${jdkVersionResult.value}, ${jdk}`)
+  else later('JDK', 'needed for `npx expo run:android`, install a JDK from https://adoptium.net')
   const ndk = findNdk()
   if (ndk) good('Android NDK', basename(ndk))
   else later('Android NDK', 'needed for `npx expo run:android`, install it from Android Studio')
