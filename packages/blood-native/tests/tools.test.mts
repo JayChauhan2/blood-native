@@ -118,8 +118,17 @@ test('test results name the test, the line and what was compared', () => {
   assert.equal(text, '✓ zero at first\n✗ a tap counts\n    src/main_tests.blood:6\n    "1" != "2"\n\n1 passed, 1 failed')
 })
 
+const command = join(repository, 'packages/blood-native/bin/blood-native.mjs')
+
+test('new prints a cd that works when the folder has a space', () => {
+  for (const [path, line] of [['todo', 'cd todo'], ['My App', 'cd "My App"'], ['My Apps/todo', 'cd "My Apps/todo"']]) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [command, 'new', path, '--no-install'], { cwd: folder(), encoding: 'utf8' })
+    assert.equal(status, 0, stderr)
+    assert.ok(stdout.includes(`\n  ${line}\n`), stdout)
+  }
+})
+
 const web = (port: string) => {
-  const command = join(repository, 'packages/blood-native/bin/blood-native.mjs')
   return spawnSync(process.execPath, [command, 'web', '--project', join(repository, 'template'), '--port', port], { encoding: 'utf8', timeout: 10000 })
 }
 
