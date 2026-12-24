@@ -437,6 +437,7 @@ export class Host {
           if (token) this.calls.set(token, null)
           const stop = this.device.call(module, method, args, (ok, status, body) => {
             if (token) this.reply(token, ok, status, body)
+            else if (!this.stopped && !ok && status !== 200) console.warn(`Blood Native: ${module}.${method} failed: ${body}`)
           })
           if (stop && this.calls.has(token)) this.calls.set(token, stop)
           break
