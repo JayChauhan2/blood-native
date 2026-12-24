@@ -25,6 +25,30 @@ export function bloodVersion(blood = findBlood()) {
   return execFileSync(blood, ['--version'], { encoding: 'utf8' }).trim()
 }
 
+function javaVersion(java) {
+  for (const args of [['--version'], ['-version']]) {
+    const result = spawnSync(java, args, { encoding: 'utf8' })
+    if (result.status !== 0) continue
+    const line = `${result.stdout}\n${result.stderr}`
+      .split('\n')
+      .map((text) => text.trim())
+      .find(Boolean)
+    if (line) return line
+  }
+  return null
+}
+
+export function findJdk() {
+  const candidates = [process.env.JAVA_HOME && join(process.env.JAVA_HOME, 'bin/java'), onPath('java')]
+  return candidates.find((java) => java && existsSync(java) && javaVersion(java)) ?? null
+}
+
+export function jdkVersion(jdk = findJdk()) {
+  const version = jdk && javaVersion(jdk)
+  if (!version) throw new Error('A JDK was not found. Install one from https://adoptium.net, or set JAVA_HOME.')
+  return version
+}
+
 export function findNdk() {
   if (process.env.ANDROID_NDK_HOME && existsSync(process.env.ANDROID_NDK_HOME)) return process.env.ANDROID_NDK_HOME
   const homes = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT, join(homedir(), 'Library/Android/sdk'), join(homedir(), 'Android/Sdk')]

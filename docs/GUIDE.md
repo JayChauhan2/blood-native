@@ -488,4 +488,4 @@ Blood is young and changes often, so every app is built with the version this li
 { "blood-native": { "blood": "0.0.20" } }
 ```
 
-`npx blood-native doctor` says when the version you installed is not the tested one. With `BLOOD_TOOLCHAIN=local` in front of a command, Blood keeps the version you installed.
+`npx blood-native doctor` says when the version you installed is not the tested one. It also says whether it found a JDK for `npx expo run:android`. With `BLOOD_TOOLCHAIN=local` in front of a command, Blood keeps the version you installed.
