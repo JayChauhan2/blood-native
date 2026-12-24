@@ -37,7 +37,7 @@ const services: Record<string, Method> = {
     const done = navigator.share ? navigator.share({ text: message }) : navigator.clipboard.writeText(message)
     done.then(
       () => answer(true, 200, ''),
-      (error) => answer(false, 0, text(error)),
+      (error) => answer(false, error?.name === 'AbortError' ? 200 : 0, text(error)),
     )
   },
   'clipboard.copy'([value]) {
