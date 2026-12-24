@@ -177,6 +177,8 @@ priv fn write_children(mut w: Wire, t: Tree, node: u64) {
 }
 
 priv fn can_reuse(old: Tree, from: u64, new: Tree, to: u64) -> bool {
+    let view = new.nodes[to].view
+    if view < V_SVG_GROUP || view > V_SVG_LINE { return true }
     let f = from.to_u32()
     let t = to.to_u32()
     if old.attr(f, K_PROP_LIST) != NONE && new.attr(t, K_PROP_LIST) == NONE { return false }
