@@ -225,6 +225,8 @@ v.svg("heart", native.Svg { width: 24.0, height: 24.0, vb_width: 24.0, vb_height
 }
 ```
 
+A shape takes the `fill` and `stroke` it does not set from its group, and is not drawn when no group sets them. New apps come with `react-native-svg`. An app made with 0.1.1 or older needs `npx expo install react-native-svg`.
+
 ## Scrolling and lists
 
 `v.scroll` draws everything in it. `v.list` draws only the rows on screen and a few around them, so it can be as long as you like. Its rows all have the same height.
