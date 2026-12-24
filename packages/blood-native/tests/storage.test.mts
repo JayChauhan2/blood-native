@@ -10,7 +10,7 @@ const setup = (t: TestContext, initial: Record<string, string> = {}) => {
   files.clear()
   for (const [path, value] of Object.entries(initial)) files.set(path, value)
   t.after(() => {
-    fileFaults.write = fileFaults.move = null
+    fileFaults.read = fileFaults.write = fileFaults.move = null
     files.clear()
   })
 }
@@ -78,4 +78,52 @@ test('failed recovery never overwrites the only readable pending copy', async (t
   await wait(150)
   assert.deepEqual(saved(pending), { name: 'Only copy' })
   assert.equal(files.has(main), false)
+})
+
+for (const source of [main, pending]) {
+  test(`transient read failure does not discard an existing ${source === main ? 'main' : 'pending'} snapshot`, async (t) => {
+    setup(t, { [source]: '{"name":"Old"}' })
+    const store = await fresh()
+    fileFaults.read = (path) => path === source
+    let readError: unknown
+    try {
+      store.get('name')
+    } catch (error) {
+      readError = error
+    }
+    fileFaults.read = null
+    store.set('theme', 'dark')
+    await wait(150)
+    assert.deepEqual(saved(), { name: 'Old', theme: 'dark' })
+    assert.match(String(readError), /Temporary read failure/)
+  })
+}
+
+test('a failed read during startup does not replace or quarantine the saved copy', async (t) => {
+  setup(t, { [main]: '{"name":"Old"}' })
+  const store = await fresh()
+  fileFaults.read = (path) => path === main
+  let writeError: unknown
+  try {
+    store.set('theme', 'dark')
+  } catch (error) {
+    writeError = error
+  }
+  await wait(150)
+  assert.deepEqual([...files], [[main, '{"name":"Old"}']])
+  assert.match(String(writeError), /Temporary read failure/)
+})
+
+test('a failed read during save defers replacement without quarantining a valid file', async (t) => {
+  setup(t, { [main]: '{"name":"Old"}' })
+  const store = await fresh()
+  assert.equal(store.get('name'), 'Old')
+  fileFaults.read = (path) => path === main
+  store.set('theme', 'dark')
+  await wait(150)
+  assert.deepEqual([...files], [[main, '{"name":"Old"}']])
+  fileFaults.read = null
+  store.set('other', 'new')
+  await wait(150)
+  assert.deepEqual(saved(), { name: 'Old', theme: 'dark', other: 'new' })
 })
