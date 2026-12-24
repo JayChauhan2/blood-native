@@ -1,0 +1,106 @@
+name: daily
+
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  tests:
+    name: All tests, newest Blood
+    runs-on: ubuntu-26.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the newest Blood
+        run: curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/aca318dd3399d2e5fd63f1c4ac201eb34419c615/tools/install/install.sh | sh -s -- --version latest
+      - name: Install a clang for WebAssembly
+        run: sudo apt-get update && sudo apt-get install -y clang lld
+      - run: npm ci
+      - run: ~/.blood/bin/blood --version | tee -a "$GITHUB_STEP_SUMMARY"
+      - run: npm test
+        env:
+          BLOOD_TOOLCHAIN: local
+
+  app:
+    name: New ${{ matrix.system }} app, newest ${{ matrix.newest }}
+    strategy:
+      fail-fast: false
+      matrix:
+        system: [iOS, Android]
+        newest: [Blood, Expo, Expo preview]
+    runs-on: ${{ matrix.system == 'iOS' && 'xcode-27' || 'ubuntu-26.04' }}
+    continue-on-error: ${{ matrix.newest == 'Expo preview' }}
+    timeout-minutes: 60
+    env:
+      APP: ${{ github.workspace }}/../daily
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the newest Blood
+        run: curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/aca318dd3399d2e5fd63f1c4ac201eb34419c615/tools/install/install.sh | sh -s -- --version latest
+      - run: npm ci
+      - name: Make an app
+        run: node packages/blood-native/bin/blood-native.mjs new "$APP"
+      - name: Use the newest Blood
+        if: matrix.newest == 'Blood'
+        working-directory: ${{ env.APP }}
+        run: npm pkg set blood-native.blood="$(~/.blood/bin/blood --version | cut -d ' ' -f 2)"
+      - name: Use the newest Expo
+        if: matrix.newest != 'Blood'
+        working-directory: ${{ env.APP }}
+        run: npx expo install expo@${{ matrix.newest == 'Expo' && 'latest' || 'next' }} --fix
+      - name: Test it
+        working-directory: ${{ env.APP }}
+        run: |
+          npm test
+          blood=$(sed -n 's/.*toolchain: "\(.*\)".*/\1/p' workspace.blood)
+          version() { node -p "require('$1/package.json').version"; }
+          echo "- Blood $blood, Expo $(version expo), React Native $(version react-native)" | tee -a "$GITHUB_STEP_SUMMARY"
+      - name: Build it for Android
+        if: matrix.system == 'Android'
+        working-directory: ${{ env.APP }}
+        run: |
+          npx expo prebuild --platform android --no-install
+          cd android
+          ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a
+      - name: Build it for iOS
+        if: matrix.system == 'iOS'
+        working-directory: ${{ env.APP }}
+        env:
+          LANG: en_US.UTF-8
+        run: |
+          npm pkg set blood-native.engine=native
+          npx expo run:ios --configuration Release --device generic --output build
+      - name: Open it and look for its button
+        if: matrix.system == 'iOS'
+        run: |
+          phone=$(xcrun simctl create daily 'iPhone 18 Pro')
+          xcrun simctl bootstatus "$phone" -b
+          xcrun simctl install "$phone" "$APP"/build/*.app
+          xcrun simctl launch "$phone" com.example.daily
+          node scripts/see-button.mts "$phone" screen.png
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: always() && matrix.system == 'iOS'
+        with:
+          name: Screen, newest ${{ matrix.newest }}
+          path: screen.png
+          retention-days: 7

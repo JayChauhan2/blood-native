@@ -22,6 +22,8 @@ npm run check
 
 [The workflow](.github/workflows/test.yml) runs the same steps on Ubuntu for every push and pull request.
 
+[Another one](.github/workflows/daily.yml) runs every day. It runs all tests with the newest Blood, and makes a new app with the newest Blood, the newest Expo and Expo's preview. Each app is built for Android and iOS, and opened on an iPhone simulator.
+
 ## Trying a change
 
 ```sh
