@@ -251,6 +251,12 @@ pub fn View.set_asset<Msg>(mut v: View<Msg>, node: u32, key: u32, name: str) { v
 
 pub fn View.set_colors<Msg>(mut v: View<Msg>, node: u32, key: u32, value: Color) { v.attr(node, key, T_COLORS, value.argb) }
 
+pub fn View.set_brush_none<Msg>(mut v: View<Msg>, node: u32, key: u32) { v.attr(node, key, T_BRUSH_NONE, 0) }
+
+pub fn View.set_brush_current<Msg>(mut v: View<Msg>, node: u32, key: u32) { v.attr(node, key, T_BRUSH_CURRENT, 0) }
+
+pub fn View.set_brush<Msg>(mut v: View<Msg>, node: u32, key: u32, value: Color) { v.attr(node, key, T_BRUSH, value.argb) }
+
 priv fn View.set_text<Msg>(mut v: View<Msg>, node: u32, key: u32, kind: u32, value: str) {
     let from = v.tree.text.len().to_u32()
     v.tree.text.push_str(value)

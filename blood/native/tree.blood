@@ -119,7 +119,7 @@ priv fn write_attr(mut w: Wire, t: Tree, at: u32) {
     let i = at.to_u64()
     let kind = t.attrs[i].kind
     w.word(t.attrs[i].key | (kind << 16))
-    if kind == T_NUM || kind == T_NAME || kind == T_COLOR || kind == T_COLORS || kind == T_PCT {
+    if kind == T_NUM || kind == T_NAME || kind == T_COLOR || kind == T_COLORS || kind == T_PCT || kind == T_BRUSH {
         w.word(t.attrs[i].bits)
     } else if kind == T_STR || kind == T_JSON || kind == T_ASSET {
         let from = t.attrs[i].from.to_u64()
@@ -176,11 +176,21 @@ priv fn write_children(mut w: Wire, t: Tree, node: u64) {
     w.words[count_at] = n
 }
 
-priv fn seek(old: Tree, taken: Vec<bool>, id: Id, view: u32, from: u64, to: u64) -> u64 {
-    let c = from
-    while c < to {
-        if old.nodes[c].id == id && old.nodes[c].view == view && !taken[c] { return c }
-        c = old.nodes[c].end.to_u64()
+priv fn can_reuse(old: Tree, from: u64, new: Tree, to: u64) -> bool {
+    let f = from.to_u32()
+    let t = to.to_u32()
+    if old.attr(f, K_PROP_LIST) != NONE && new.attr(t, K_PROP_LIST) == NONE { return false }
+    if old.attr(f, K_STROKE_WIDTH) != NONE && new.attr(t, K_STROKE_WIDTH) == NONE { return false }
+    true
+}
+
+priv fn seek(old: Tree, taken: Vec<bool>, new: Tree, c: u64, from: u64, to: u64) -> u64 {
+    let id = new.nodes[c].id
+    let view = new.nodes[c].view
+    let at = from
+    while at < to {
+        if old.nodes[at].id == id && old.nodes[at].view == view && !taken[at] && can_reuse(old, at, new, c) { return at }
+        at = old.nodes[at].end.to_u64()
     }
     to
 }
@@ -196,10 +206,10 @@ priv fn match_children(old: Tree, mut new: Tree, mut s: Scratch, p: u64) {
     while c < end {
         let id = new.nodes[c].id
         let view = new.nodes[c].view
-        let found = seek(old, s.taken, id, view, hint, last)
+        let found = seek(old, s.taken, new, c, hint, last)
         if found != hint { moved = true }
-        if found == last { found = seek(old, s.taken, id, view, first, hint) }
-        let hit = found < last && old.nodes[found].id == id && old.nodes[found].view == view && !s.taken[found]
+        if found == last { found = seek(old, s.taken, new, c, first, hint) }
+        let hit = found < last && old.nodes[found].id == id && old.nodes[found].view == view && !s.taken[found] && can_reuse(old, found, new, c)
         if hit {
             s.matched[c] = found.to_u32()
             s.taken[found] = true

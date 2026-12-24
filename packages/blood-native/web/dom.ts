@@ -7,7 +7,7 @@ interface Family {
   tag: number
   view: string
   handle: unknown
-  element: HTMLElement | null
+  element: HTMLElement | SVGElement | null
   inner: HTMLElement | null
   shown: Node | null
   style: Props
@@ -29,6 +29,40 @@ const owner = new WeakMap<Element, Node>()
 const BAR = 44
 const LARGE = 52
 const PRESS_KEYS = ['Enter', ' ']
+
+const SVG_NS = 'http://www.w3.org/2000/svg'
+const SVG_SHAPES: Record<string, string> = {
+  RNSVGGroup: 'g',
+  RNSVGPath: 'path',
+  RNSVGCircle: 'circle',
+  RNSVGRect: 'rect',
+  RNSVGLine: 'line',
+}
+const MEET_OR_SLICE = ['meet', 'slice', 'none']
+const FILL_RULES = ['evenodd', 'nonzero']
+const LINE_CAPS = ['butt', 'round', 'square']
+const LINE_JOINS = ['miter', 'round', 'bevel']
+const SVG_ATTRS: Record<string, string> = {
+  d: 'd',
+  cx: 'cx',
+  cy: 'cy',
+  r: 'r',
+  x: 'x',
+  y: 'y',
+  width: 'width',
+  height: 'height',
+  rx: 'rx',
+  ry: 'ry',
+  x1: 'x1',
+  y1: 'y1',
+  x2: 'x2',
+  y2: 'y2',
+  opacity: 'opacity',
+  fillOpacity: 'fill-opacity',
+  strokeOpacity: 'stroke-opacity',
+  strokeWidth: 'stroke-width',
+  strokeMiterlimit: 'stroke-miterlimit',
+}
 
 const KEYBOARDS: Record<string, string> = {
   'email-address': 'email',
@@ -133,38 +167,38 @@ export class DomFabric {
     else if (name === 'scrollTo') element.scrollTo({ left: args[0], top: args[1], behavior: args[2] ? 'smooth' : 'instant' })
   }
 
-  private show(node: Node): HTMLElement {
+  private show(node: Node): Element {
     const { family } = node
     if (family.shown === node) return family.element!
     const element = (family.element ??= this.make(node))
     owner.set(element, node)
     if (family.shown?.props !== node.props) this.paint(node, element)
     if (family.view === 'RawText') element.textContent = node.props.text ?? ''
-    else if (family.view === 'RNSScreen') this.screen(node, element)
-    else if (family.view === 'RNSScreenStackHeaderConfig') this.header(node, element)
+    else if (family.view === 'RNSScreen') this.screen(node, element as HTMLElement)
+    else if (family.view === 'RNSScreenStackHeaderConfig') this.header(node, element as HTMLElement)
     else this.arrange(family.inner ?? element, node.children.map((child) => this.show(child)), family.view)
-    if (family.view === 'RNSScreenStack') node.children.forEach((child, at) => (child.family.element!.inert = at < node.children.length - 1))
+    if (family.view === 'RNSScreenStack') node.children.forEach((child, at) => ((child.family.element as HTMLElement).inert = at < node.children.length - 1))
     family.shown = node
     return element
   }
 
-  private arrange(parent: HTMLElement, wanted: HTMLElement[], view = ''): void {
+  private arrange(parent: Element, wanted: Element[], view = ''): void {
     const keep = new Set<Element>(wanted)
     for (const child of [...parent.children]) {
-      if (keep.has(child) || (child as HTMLElement).dataset.leaving) continue
+      if (keep.has(child) || (child as HTMLElement).dataset?.leaving) continue
       if (view === 'RNSScreenStack') this.slide(child as HTMLElement, false)
       else child.remove()
     }
     let at = parent.firstElementChild
     for (const child of wanted) {
-      while (at && (at as HTMLElement).dataset.leaving) at = at.nextElementSibling
+      while (at && (at as HTMLElement).dataset?.leaving) at = at.nextElementSibling
       if (child === at) {
         at = at.nextElementSibling
         continue
       }
       const fresh = !child.isConnected
       parent.insertBefore(child, at)
-      if (fresh && view === 'RNSScreenStack' && !this.quiet && parent.children.length > 1) this.slide(child, true)
+      if (fresh && view === 'RNSScreenStack' && !this.quiet && parent.children.length > 1) this.slide(child as HTMLElement, true)
     }
   }
 
@@ -183,13 +217,20 @@ export class DomFabric {
     }
   }
 
-  private make(node: Node): HTMLElement {
+  private make(node: Node): HTMLElement | SVGElement {
     const { family, props } = node
     const make = (name: string, kind: string): HTMLElement => {
       const element = document.createElement(name)
       element.className = `bn-${kind}`
       return element
     }
+    if (family.view === 'RNSVGSvgView' || family.view === 'RNSVGSvgViewAndroid') {
+      const element = document.createElementNS(SVG_NS, 'svg')
+      element.setAttribute('class', 'bn-svg')
+      element.setAttribute('fill', 'none')
+      return element
+    }
+    if (family.view in SVG_SHAPES) return document.createElementNS(SVG_NS, SVG_SHAPES[family.view])
     switch (family.view) {
       case 'Paragraph':
         return make('div', 'text')
@@ -234,10 +275,20 @@ export class DomFabric {
     }
   }
 
-  private paint(node: Node, element: HTMLElement): void {
+  private paint(node: Node, element: HTMLElement | SVGElement): void {
     const { family, props } = node
+    if (family.view in SVG_SHAPES) {
+      paintShape(element as SVGElement, props)
+      return
+    }
     const next = css(props, family.view === 'Paragraph')
-    if (family.view === 'Image') {
+    if (family.view === 'RNSVGSvgView' || family.view === 'RNSVGSvgViewAndroid') {
+      if (props.vbWidth !== undefined && props.vbHeight !== undefined) {
+        element.setAttribute('viewBox', `${props.minX ?? 0} ${props.minY ?? 0} ${props.vbWidth} ${props.vbHeight}`)
+      }
+      const fit = props.meetOrSlice ?? 0
+      element.setAttribute('preserveAspectRatio', fit === 2 ? 'none' : `${props.align ?? 'xMidYMid'} ${MEET_OR_SLICE[fit] ?? 'meet'}`)
+    } else if (family.view === 'Image') {
       const uri = props.source?.[0]?.uri
       if (uri) next.backgroundImage = `url(${JSON.stringify(uri)})`
       next.backgroundSize = props.resizeMode === 'stretch' ? '100% 100%' : (props.resizeMode ?? 'cover')
@@ -396,14 +447,14 @@ export class DomFabric {
 
   private places(): Map<Element, DOMRect> {
     const map = new Map<Element, DOMRect>()
-    for (const element of this.root.querySelectorAll('.bn-view, .bn-text, .bn-image')) map.set(element, element.getBoundingClientRect())
+    for (const element of this.root.querySelectorAll('.bn-view, .bn-text, .bn-image, .bn-svg')) map.set(element, element.getBoundingClientRect())
     return map
   }
 
   private move(before: Map<Element, DOMRect>, config: Props): void {
     const easing = config.update.type === 'spring' ? 'cubic-bezier(0.3, 1.5, 0.5, 1)' : 'ease-in-out'
     const shifted = new Map<Element, [number, number]>()
-    for (const element of this.root.querySelectorAll('.bn-view, .bn-text, .bn-image')) {
+    for (const element of this.root.querySelectorAll('.bn-view, .bn-text, .bn-image, .bn-svg')) {
       const old = before.get(element)
       if (!old) {
         if (config.create && before.has(element.parentElement!)) element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: config.duration })
@@ -432,12 +483,37 @@ function merge(before: Props, change: Props): Props {
   return out
 }
 
-function say(element: HTMLElement, name: string, value: string | undefined): void {
+function say(element: Element, name: string, value: string | undefined): void {
   if (value) element.setAttribute(name, value)
   else element.removeAttribute(name)
 }
 
-function put(element: HTMLElement, key: string, value: string): void {
+function put(element: HTMLElement | SVGElement, key: string, value: string): void {
   if (key.startsWith('--')) element.style.setProperty(key, value)
   else (element.style as any)[key] = value
+}
+
+function paintShape(element: SVGElement, props: Props): void {
+  for (const [key, attr] of Object.entries(SVG_ATTRS)) {
+    const value = props[key]
+    if (value === undefined || value === null) element.removeAttribute(attr)
+    else element.setAttribute(attr, String(value))
+  }
+  setEnumAttr(element, 'fill-rule', props.fillRule, FILL_RULES)
+  setEnumAttr(element, 'stroke-linecap', props.strokeLinecap, LINE_CAPS)
+  setEnumAttr(element, 'stroke-linejoin', props.strokeLinejoin, LINE_JOINS)
+  setBrushAttr(element, 'fill', props.fill)
+  setBrushAttr(element, 'stroke', props.stroke)
+}
+
+function setEnumAttr(element: SVGElement, attr: string, value: number | undefined, table: string[]): void {
+  if (value === undefined || value === null) element.removeAttribute(attr)
+  else element.setAttribute(attr, table[value] ?? table[0])
+}
+
+function setBrushAttr(element: SVGElement, attr: string, brush: Props | undefined): void {
+  if (!brush) element.removeAttribute(attr)
+  else if (brush.type === 2) element.setAttribute(attr, 'currentColor')
+  else if (brush.type === 0 && brush.payload === 0) element.setAttribute(attr, 'none')
+  else if (brush.type === 0) element.setAttribute(attr, color(brush.payload))
 }
