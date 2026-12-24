@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { test } from 'node:test'
 import { examine } from '../tools/doctor.mjs'
-import { findJdk } from '../tools/toolchain.mjs'
+import { findJdk, jdkVersion } from '../tools/toolchain.mjs'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'blood-native-doctor-'))
 
@@ -127,4 +127,56 @@ test('doctor reports a JDK and does not fail without one', () => {
     restoreFound()
   }
   assert.ok(clean(found.join('\n')).split('\n').some((line) => /^ok\s+JDK\s+/.test(line) && line.includes(`openjdk 21.0.1 2025-10-21, ${home}`)))
+})
+
+test('jdkVersion skips diagnostic lines before the version', () => {
+  const root = folder()
+  const path = join(root, 'bin')
+  const bin = join(path, 'java')
+  script(bin, `if [ "$1" = "--version" ]; then
+  echo "Picked up JAVA_TOOL_OPTIONS: -Xmx1g"
+  echo "Listening for transport dt_socket at address: 1234"
+  echo "openjdk 21.0.1 2025-10-21"
+  exit 0
+fi
+exit 1`)
+  assert.equal(jdkVersion(bin), 'openjdk 21.0.1 2025-10-21')
+})
+
+test('findJdk skips a java probe that hangs', () => {
+  const root = folder()
+  const path = join(root, 'bin')
+  script(join(path, 'java'), 'exec /bin/sleep 15')
+  const restore = setEnv({ JAVA_HOME: undefined, PATH: path })
+  const started = Date.now()
+  try {
+    assert.equal(findJdk(), null)
+  } finally {
+    restore()
+  }
+  assert.ok(Date.now() - started < 10000)
+})
+
+test('doctor treats a java probe failure as missing', () => {
+  const root = folder()
+  const tools = fakeTools(root)
+  const home = join(root, 'jdk')
+  const path = join(home, 'bin/java')
+  const state = join(root, 'probed')
+  script(path, `if [ "$1" = "--version" ] && [ ! -f "${state}" ]; then
+  : > "${state}"
+  echo "openjdk 21.0.1 2025-10-21"
+  exit 0
+fi
+exit 1`)
+  const empty = join(root, 'empty')
+  mkdirSync(empty)
+  const restore = setEnv({ ...tools, JAVA_HOME: home, PATH: empty })
+  const lines: string[] = []
+  try {
+    assert.equal(examine((line: string) => void lines.push(line)), true)
+  } finally {
+    restore()
+  }
+  assert.match(clean(lines.join('\n')), /^later\s+JDK\s+needed for `npx expo run:android`/m)
 })

@@ -51,7 +51,8 @@ export function examine(say) {
     later('Xcode', 'iOS builds need a Mac')
   }
   const jdk = findJdk()
-  if (jdk) good('JDK', `${jdkVersion(jdk)}, ${jdk}`)
+  const jdkVersionResult = jdk ? attempt(() => jdkVersion(jdk)) : null
+  if (jdkVersionResult && !jdkVersionResult.error) good('JDK', `${jdkVersionResult.value}, ${jdk}`)
   else later('JDK', 'needed for `npx expo run:android`, install a JDK from https://adoptium.net')
   const ndk = findNdk()
   if (ndk) good('Android NDK', basename(ndk))

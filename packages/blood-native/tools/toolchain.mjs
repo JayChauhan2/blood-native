@@ -25,14 +25,20 @@ export function bloodVersion(blood = findBlood()) {
   return execFileSync(blood, ['--version'], { encoding: 'utf8' }).trim()
 }
 
+function versionLine(result) {
+  const lines = `${result.stdout}\n${result.stderr}`
+    .split('\n')
+    .map((text) => text.trim())
+    .filter(Boolean)
+  return lines.find((text) => /^(?:openjdk|java|jdk)\b/i.test(text)) ?? lines.find((text) => /\bversion\b/i.test(text)) ?? lines[0] ?? null
+}
+
 function javaVersion(java) {
   for (const args of [['--version'], ['-version']]) {
-    const result = spawnSync(java, args, { encoding: 'utf8' })
+    const result = spawnSync(java, args, { encoding: 'utf8', timeout: 5000 })
+    if (result.error?.code === 'ETIMEDOUT') return null
     if (result.status !== 0) continue
-    const line = `${result.stdout}\n${result.stderr}`
-      .split('\n')
-      .map((text) => text.trim())
-      .find(Boolean)
+    const line = versionLine(result)
     if (line) return line
   }
   return null
