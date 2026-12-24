@@ -14,6 +14,52 @@ import { exportWeb } from '../tools/web.mjs'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'blood-native-'))
 
+const command = join(repository, 'packages/blood-native/bin/blood-native.mjs')
+const cli = (args: string[], cwd = folder(), env = process.env) =>
+  spawnSync(process.execPath, [command, ...args], { cwd, env, encoding: 'utf8', timeout: 10000 })
+
+for (const flag of ['--version', '-v']) {
+  test(`${flag} prints the library version from any folder`, () => {
+    const { version } = JSON.parse(readFileSync(join(repository, 'packages/blood-native/package.json'), 'utf8'))
+    const { status, stdout, stderr } = cli([flag])
+    assert.equal(status, 0, stderr)
+    assert.equal(stdout, `${version}\n`)
+    assert.equal(stderr, '')
+  })
+}
+
+for (const args of [[], ['--help'], ['-h'], ...['new', 'web', 'export', 'doctor', 'sync'].flatMap((name) =>
+  ['--help', '-h'].map((flag) => [name, flag])), ['new', '--no-install', '--help']]) {
+  test(`help with ${args.join(' ') || 'no arguments'} does not need an app or run a command`, () => {
+    const help = cli(['help'])
+    assert.equal(help.status, 0, help.stderr)
+    assert.match(help.stdout, /blood-native new <folder>/)
+    const { status, stdout, stderr } = cli(args)
+    assert.equal(status, 0, stderr)
+    assert.equal(stdout, help.stdout)
+    assert.equal(stderr, '')
+  })
+}
+
+test('help does not consume options following the option terminator', () => {
+  const { status, stdout, stderr } = cli(['sync', '--', '--help'])
+  assert.equal(status, 1)
+  assert.equal(stdout, '')
+  assert.match(stderr, /package.json/)
+})
+
+test('test still forwards help and version flags to Blood', () => {
+  const root = folder()
+  cpSync(join(repository, 'template'), root, { recursive: true, filter: (path) => !/\.blood(-native)?$/.test(path) || /src[/\\].*\.blood$/.test(path) })
+  writeFileSync(join(root, 'test'), 'console.log(JSON.stringify(process.argv.slice(2)))')
+  for (const flag of ['--help', '-h', '--version', '-v']) {
+    const { status, stdout, stderr } = cli(['test', '--project', root, flag], root, { ...process.env, BLOOD: process.execPath })
+    assert.equal(status, 0, stderr)
+    assert.deepEqual(JSON.parse(stdout), [flag])
+    assert.equal(stderr, '')
+  }
+})
+
 test('new writes an app with its own names', () => {
   const root = join(folder(), 'My First App')
   createApp(root, { install: false, say() {} })

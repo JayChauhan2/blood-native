@@ -482,6 +482,8 @@ A release build compiles your Blood code to machine code for the phone and links
 
 ## The version of Blood
 
+`npx blood-native --version` (or `-v`) prints the library's version. Use `--help` (or `-h`) to list the commands, on its own or after a command. The `test` command passes its options to Blood.
+
 Blood is young and changes often, so every app is built with the version this library was tested with. The line is in `workspace.blood`, which Blood Native writes. Blood switches to that version by itself and downloads it if you don't have it. To use another one, name it in `package.json`:
 
 ```json
