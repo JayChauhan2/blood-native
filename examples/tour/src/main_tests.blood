@@ -61,3 +61,30 @@ test "back goes up one screen at a time" {
     assert !t.has("nav/deep3")
     assert t.has("nav/deep2")
 }
+
+test "a card is thrown away or comes back" {
+    let t = opened()
+    t.tap("nav/home/page/6")
+    t.drag("nav/page/page/deck/card1", 60.0, 0.0, 600.0)
+    t.settle()
+    assert t.app.state.deck.top == 1
+    assert t.prop("nav/page/page/deck/card1", "transform") == ""
+    t.drag("nav/page/page/deck/card1", -90.0, 10.0, 80.0)
+    assert t.app.state.deck.top == 2
+    t.settle()
+    t.drag("nav/page/page/deck/card2", 200.0, 0.0, 200.0)
+    assert t.app.state.deck.top == 3
+    assert !t.has("nav/page/page/deck/card1")
+}
+
+test "the slider stops at its ends" {
+    let t = opened()
+    t.tap("nav/home/page/6")
+    let knob = "nav/page/page/slider/knob"
+    t.drag(knob, -60.0, 0.0, 160.0)
+    assert t.app.state.deck.loose > 0.3 && t.app.state.deck.loose < 0.5
+    t.drag(knob, -900.0, 0.0, 160.0)
+    assert t.app.state.deck.loose == 0.0
+    t.drag(knob, 900.0, 0.0, 160.0)
+    assert t.app.state.deck.loose == 1.0
+}

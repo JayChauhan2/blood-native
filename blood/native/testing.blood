@@ -173,6 +173,8 @@ pub struct Test<S, Msg> {
     screen: Mirror
     typed: u32 = 0
     fingers: Vec<u32> = []
+    finger_x: f32 = 1.0
+    finger_y: f32 = 1.0
     pub now: i64 = 1_767_258_000_000
 }
 
@@ -269,7 +271,7 @@ priv fn push_word(mut bytes: Vec<u8>, word: u32) {
 priv fn Test.touch<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, name: u32, slot: u32, finger: u32) {
     t.fingers.retain { f => f != finger }
     if name == E_TOUCH_START { t.fingers.push(finger) }
-    t.numbers(slot, name, [t.fingers.len().to_f32(), finger.to_f32(), 1.0, 1.0])
+    t.numbers(slot, name, [t.fingers.len().to_f32(), finger.to_f32(), t.finger_x, t.finger_y])
 }
 
 priv fn Test.slot<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Msg>, path: str) -> u32 {
@@ -293,6 +295,28 @@ pub fn Test.release_with<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: 
 
 pub fn Test.tap<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) {
     t.press(path)
+    t.release(path)
+}
+
+pub fn Test.cancel<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) {
+    t.fingers.clear()
+    t.event(path, E_TOUCH_CANCEL)
+}
+
+pub fn Test.move_by<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, x: f32, y: f32, ms: f32) {
+    let steps = if ms > 16.0 { (ms / 16.0).to_u32() } else { 1 }
+    let n = steps.to_f32()
+    for _ in 0..steps {
+        t.wait(ms / n)
+        t.finger_x += x / n
+        t.finger_y += y / n
+        t.numbers(t.slot(path), E_TOUCH_MOVE, [t.fingers.len().to_f32(), 0.0, t.finger_x, t.finger_y])
+    }
+}
+
+pub fn Test.drag<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, x: f32, y: f32, ms: f32) {
+    t.press(path)
+    t.move_by(path, x, y, ms)
     t.release(path)
 }
 
@@ -437,12 +461,16 @@ pub fn Test.settle<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S
     let turns: u32 = 0
     while t.screen.frames > 0 && turns < 2000 {
         turns += 1
-        t.screen.frames = 0
-        let w = Wire {}
-        w.word(EV_FRAME)
-        w.num(16.0)
-        t.feed(w)
+        t.frame()
     }
+}
+
+pub fn Test.frame<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) {
+    t.screen.frames = 0
+    let w = Wire {}
+    w.word(EV_FRAME)
+    w.num(16.0)
+    t.feed(w)
 }
 
 pub fn Test.reply<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, module: str, status: u32, body: str) {

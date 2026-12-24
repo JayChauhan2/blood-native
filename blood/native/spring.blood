@@ -17,6 +17,7 @@ pub struct Spring {
     to: f32
     motion: Motion
     turn: u32
+    hand: Hand = Hand {}
 }
 
 priv const STEP: f32 = 0.004
@@ -48,7 +49,10 @@ pub fn View.spring_at<Msg>(mut v: View<Msg>, id: Id, to: f32, motion: Motion) ->
             v.springs[i].to = to
             v.springs[i].motion = motion
             v.springs[i].turn = v.turn
-            if v.env.reduce_motion { v.springs[i].x = to }
+            if v.env.reduce_motion {
+                v.springs[i].x = to
+                v.springs[i].v = 0.0
+            }
             if !v.springs[i].rests() { v.moving = true }
             return v.springs[i].x
         }
@@ -72,8 +76,37 @@ pub fn View.spring_from<Msg>(mut v: View<Msg>, key: str, from: f32, to: f32, mot
     v.spring_at(id, to, motion)
 }
 
+pub fn View.spring_held<Msg>(mut v: View<Msg>, key: str, hand: Hand, to: f32, motion: Motion) -> f32 {
+    let id = v.id(key)
+    if v.probe.kind != P_NONE { return v.spring_at(id, to, motion) }
+    for i in 0..v.springs.len() {
+        if v.springs[i].id == id {
+            v.springs[i].take_hand(hand)
+            if !hand.held { return v.spring_at(id, to, motion) }
+            v.springs[i].turn = v.turn
+            return hand.at
+        }
+    }
+    let x = if hand.held { hand.at } else { to }
+    v.springs.push(Spring { id, x, v: if hand.held { hand.speed } else { 0.0 }, to, motion, turn: v.turn, hand })
+    x
+}
+
+priv fn Spring.take_hand(mut s: Spring, hand: Hand) {
+    if hand == s.hand { return }
+    if hand != (Hand {}) {
+        s.x = hand.at
+        s.v = hand.speed
+    } else if s.hand.held {
+        s.v = 0.0
+    }
+    s.hand = hand
+}
+
 pub fn View.advance_springs<Msg>(mut v: View<Msg>, dt: f32) {
-    for i in 0..v.springs.len() { v.springs[i].advance(dt) }
+    for i in 0..v.springs.len() {
+        if !v.springs[i].hand.held { v.springs[i].advance(dt) }
+    }
 }
 
 pub fn View.drop_springs<Msg>(mut v: View<Msg>) {

@@ -140,7 +140,7 @@ Save a `.blood` file and the phone follows, with its state kept. In Expo Go on a
 - **Layout and style as values.** Flexbox, gradients, shadows and dark mode. A misspelled style is a compile error.
 - **Requests and timers that clean up.** They live as long as you draw them. A row that scrolls away stops its request.
 - **Expo modules by name.** `v.call("power", "ExpoBattery", "getBatteryLevelAsync", "[]")`, without glue code.
-- **Motion in Blood.** Springs run in your compiled code, frame by frame, and follow "Reduce motion".
+- **Motion in Blood.** Springs run in your compiled code, frame by frame, and follow "Reduce motion". A dragged view stays under the finger and leaves with its speed.
 - **Tests without a phone.** Tap, type, answer a request, let time pass, and read the screen.
 - **A browser preview.** `npm run web` opens the same app in a browser.
 
@@ -148,7 +148,7 @@ Save a `.blood` file and the phone follows, with its state kept. In Expo Go on a
 | --- | --- |
 | Do I need to know React Native? | No. Its layout documentation helps, because the style names are nearly the same. |
 | Can I use React components? | No. React never runs. Expo's native modules work. |
-| Which apps should I read first? | [`counter`](examples/counter) is 34 lines and [`news`](examples/news) is 160. [`tour`](examples/tour) shows one feature per page in 312, and [`pint`](examples/pint) is a whole app in 501. |
+| Which apps should I read first? | [`counter`](examples/counter) is 34 lines and [`news`](examples/news) is 160. [`tour`](examples/tour) shows one feature per page in 399, and [`pint`](examples/pint) is a whole app in 501. |
 | Can my coding agent write this? | Every new app has an [`AGENTS.md`](template/AGENTS.md) that explains Blood and this library. |
 | Do I need a Mac? | For iOS builds, yes. |
 
@@ -224,7 +224,7 @@ In this repository, `npm test` runs all tests and `npm run check` checks the typ
 - **It was tried on a simulator and an emulator,** not on a real phone yet.
 - **Android needs a 64-bit ARM phone** with Android 9 or later. iOS needs 17 or later.
 - **Rows of a long list share one height.**
-- **There are no tabs, drag gestures or video yet,** and no way to use another library's native view.
+- **There are no tabs or video yet, a drag doesn't work inside a scroll view,** and no way to use another library's native view.
 - **Updates over the air** were tried by swapping the bundle by hand, not with EAS Update.
 
 ## Security and privacy

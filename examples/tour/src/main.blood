@@ -12,6 +12,7 @@ pub struct State {
     loud: bool = true
     late: bool = false
     depth: u64 = 1
+    deck: Deck = Deck {}
 }
 
 @derive(Eq)
@@ -31,9 +32,11 @@ pub enum Msg {
     Fine
     Deeper
     Buzz(native.Haptic)
+    Card(native.Drag)
+    Loose(native.Drag, f32)
 }
 
-pub const PAGES: [str; 6] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS"]
+pub const PAGES: [str; 7] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "CARDS"]
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
@@ -66,6 +69,12 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Fine => { s.sheet = false }
         .Deeper => { s.depth += 1 }
         .Buzz(kind) => { cmds.haptic(kind) }
+        .Card(drag) => {
+            let top = s.deck.top
+            s.deck.drag(drag)
+            if s.deck.top != top { cmds.haptic(.Light) }
+        }
+        .Loose(drag, width) => { s.deck.slide(drag, width) }
     }
 }
 
@@ -88,7 +97,8 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 2 => sheets(mut v, look)
                 3 => style(s, mut v, look)
                 4 => screens(1, mut v, look)
-                _ => haptics(mut v, look)
+                5 => haptics(mut v, look)
+                _ => cards(s, mut v, look)
             }
         }
         for i in 2..s.depth + 1 {

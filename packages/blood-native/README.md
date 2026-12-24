@@ -88,7 +88,7 @@ In a release build, one update is less work than in React Native: 12.8 ms agains
 - Android needs a 64-bit ARM phone with Android 9 or later. iOS needs 17 or later.
 - It was tried on the iOS simulator and the Android emulator, not on a real phone yet.
 - Rows of a long list share one height.
-- There are no tabs, drag gestures or video yet, and no way to use another library's native view.
+- There are no tabs or video yet, a drag doesn't work inside a scroll view, and no way to use another library's native view.
 
 ## License
 

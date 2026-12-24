@@ -1,0 +1,181 @@
+namespace native
+
+@derive(Eq)
+enum CardMsg { Drag(Drag), Tap, Inner, Held }
+
+struct Card {
+    x: Hand = Hand {}
+    from: f32 = 0.0
+    log: Vec<DragPhase> = []
+    last: Drag = Drag { phase: .Cancel }
+    taps: u64 = 0
+    inner: u64 = 0
+    held: u64 = 0
+    rest: f32 = 0.0
+    gone: bool = false
+}
+
+priv fn draw_card(s: Card, mut v: View<CardMsg>) {
+    if s.gone { return }
+    let x = v.spring_held("x", s.x, s.rest, BOUNCY)
+    v.col("card", Style { move_x: x, left: x, press_opacity: 0.5 }) { v =>
+        v.on_drag { d => .Drag(d) }
+        v.on_press(.Tap)
+        v.on_long_press(.Held)
+        v.button("inner", "Inner", .Inner, Style { press_opacity: 0.5 })
+    }
+    v.col("plain", Style {}) { v => v.on_drag { d => .Drag(d) } }
+}
+
+priv fn on_card(mut s: Card, move msg: CardMsg, mut _: Cmds<CardMsg>) {
+    match msg {
+        .Drag(d) => {
+            s.log.push(d.phase)
+            s.last = d
+            s.x = d.across(s.from)
+        }
+        .Tap => { s.taps += 1 }
+        .Inner => { s.inner += 1 }
+        .Held => { s.held += 1 }
+    }
+}
+
+priv fn card() -> Test<Card, CardMsg> { Test.open<Card, CardMsg>(Card {}, draw_card, on_card) }
+
+priv fn left(t: Test<Card, CardMsg>) -> f32 { std.num.parse_f32(t.prop("card", "left")) ?? 0.0 }
+
+test "a view follows the finger and springs back" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 100.0, 20.0, 160.0)
+    assert t.app.state.log[0] is .Start
+    assert t.app.state.last.phase is .Move
+    assert t.app.state.last.x > 85.0 && t.app.state.last.x <= 100.0
+    assert left(t) == t.app.state.last.x
+    t.settle()
+    assert left(t) == t.app.state.last.x
+    t.release("card")
+    assert t.app.state.last.phase is .Lift
+    t.settle()
+    assert left(t) == 0.0
+}
+
+test "a small move is still a tap" {
+    let t = card()
+    t.drag("card", 5.0, 5.0, 48.0)
+    assert t.app.state.log.is_empty()
+    assert t.app.state.taps == 1
+}
+
+test "a drag is not a tap or a long press" {
+    let t = card()
+    t.press("card")
+    assert t.prop("card", "opacity") == "0.5"
+    t.move_by("card", 20.0, 0.0, 48.0)
+    assert t.prop("card", "opacity") == ""
+    t.wait(1000.0)
+    t.release("card")
+    assert t.app.state.taps == 0
+    assert t.app.state.held == 0
+}
+
+test "a drag can begin on a button inside" {
+    let t = card()
+    t.tap("card/inner")
+    assert t.app.state.inner == 1
+    t.drag("card/inner", 60.0, 0.0, 96.0)
+    assert t.app.state.inner == 1
+    assert t.app.state.last.phase is .Lift
+}
+
+test "the spring goes on with the finger's speed" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 100.0, 0.0, 100.0)
+    t.release("card")
+    assert t.app.state.last.speed_x > 900.0 && t.app.state.last.speed_x < 1100.0
+    let before = left(t)
+    t.frame()
+    assert left(t) > before + 8.0
+    t.settle()
+    assert left(t) == 0.0
+}
+
+test "a finger that stops first throws nothing" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 100.0, 0.0, 100.0)
+    t.wait(300.0)
+    t.release("card")
+    assert t.app.state.last.speed_x == 0.0
+}
+
+test "a quick flick keeps its speed" {
+    let t = card()
+    t.drag("card", 40.0, 0.0, 32.0)
+    assert t.app.state.last.speed_x > 900.0
+    let before = left(t)
+    t.frame()
+    assert left(t) > before
+}
+
+test "a scroll view that takes the finger cancels the drag" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 50.0, 0.0, 64.0)
+    t.cancel("card")
+    assert t.app.state.last.phase is .Cancel
+    t.settle()
+    assert left(t) == 0.0
+    t.release("card")
+    assert t.app.state.last.phase is .Cancel
+}
+
+test "a second finger does not move the view" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 50.0, 0.0, 64.0)
+    let at = left(t)
+    t.press_with("plain", 1)
+    t.release_with("plain", 1)
+    assert left(t) == at
+    assert t.app.state.last.phase is .Move
+    t.release("card")
+    assert t.app.state.last.phase is .Lift
+}
+
+test "a view that goes away while it is dragged ends the drag" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 50.0, 0.0, 64.0)
+    t.app.state.gone = true
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+    let seen = t.app.state.log.len()
+    t.move_by("card", 50.0, 0.0, 64.0)
+    t.release("card")
+    assert t.app.state.log.len() == seen
+    t.app.state.gone = false
+    t.feed(w)
+    t.drag("card", 50.0, 0.0, 64.0)
+    assert t.app.state.last.phase is .Lift
+}
+
+test "a view that can only be dragged is not a button" {
+    let t = card()
+    assert t.prop("plain", "collapsable") == "false"
+    assert t.prop("plain", "accessibilityRole") == ""
+    t.drag("plain", 0.0, 60.0, 96.0)
+    assert t.app.state.last.y > 45.0
+}
+
+test "with less motion the view lands at once" {
+    let t = Test.open_in<Card, CardMsg>(Card {}, Env { reduce_motion: true }, draw_card, on_card)
+    t.press("card")
+    t.move_by("card", 100.0, 0.0, 100.0)
+    assert left(t) > 80.0
+    t.release("card")
+    assert left(t) == 0.0
+    assert t.screen.frames == 0
+}

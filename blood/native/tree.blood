@@ -9,6 +9,7 @@ pub const F_LIST: u32 = 8
 pub const F_SWITCH: u32 = 16
 pub const F_SCREEN: u32 = 32
 pub const F_LABEL: u32 = 64
+pub const F_DRAG: u32 = 128
 
 pub const F_TOUCHED: u32 = F_PRESS | F_SCROLL | F_FIELD | F_SWITCH
 

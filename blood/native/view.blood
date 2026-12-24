@@ -13,6 +13,7 @@ pub const P_FLAG: u32 = 2
 pub const P_REPLY: u32 = 3
 pub const P_NUM: u32 = 4
 pub const P_POINT: u32 = 5
+pub const P_DRAG: u32 = 6
 
 pub struct Probe {
     id: Id = Id {}
@@ -23,6 +24,7 @@ pub struct Probe {
     x: f32 = 0.0
     y: f32 = 0.0
     flag: bool = false
+    drag: Drag = Drag { phase: .Cancel }
 }
 
 pub struct Scroll {
@@ -327,8 +329,8 @@ pub fn View.on_long_press<Msg>(mut v: View<Msg>, move msg: Msg) {
 
 pub fn View.pressable<Msg>(mut v: View<Msg>, i: u64) {
     if v.tree.nodes[i].flags & F_PRESS != 0 { return }
+    if v.tree.nodes[i].flags & F_DRAG == 0 { v.set_bool(i.to_u32(), K_COLLAPSABLE, false) }
     v.tree.nodes[i].flags |= F_PRESS
-    v.set_bool(i.to_u32(), K_COLLAPSABLE, false)
     v.set_bool(i.to_u32(), K_ACCESSIBLE, true)
     if v.role_at(i) == NONE { v.set_name(i.to_u32(), K_ACCESSIBILITY_ROLE, S_BUTTON) }
 }

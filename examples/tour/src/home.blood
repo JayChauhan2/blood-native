@@ -9,7 +9,7 @@ pub fn home(mut v: native.View<Msg>, look: Look) {
                 v.on_press(.Open(i.to_i64()))
                 let held = v.pressed()
                 let shift = v.spring("shift", if held { 18.0 } else { 0.0 }, native.SNAPPY)
-                v.text("name", PAGES[i], native.Style { font: look.anton, font_size: 88.0, line_height: 106.0, color: if held || i == 0 { look.blood } else { look.ink }, move_x: shift })
+                v.text("name", PAGES[i], native.Style { font: look.anton, font_size: 78.0, line_height: 94.0, color: if held || i == 0 { look.blood } else { look.ink }, move_x: shift })
             }
         }
         v.text("note", "Tap one. Every screen is Blood.", native.Style { font_size: 18.0, line_height: 25.0, color: look.soft })

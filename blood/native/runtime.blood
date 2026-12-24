@@ -53,6 +53,7 @@ pub struct Runtime<S, Msg> {
     pub out: Wire = Wire {}
     env: Env = Env {}
     press: Press = Press {}
+    grab: Grab = Grab {}
     release: u32 = 0
     timers: Vec<Timer<Msg>> = []
     asks: Vec<Ask<Msg>> = []
@@ -307,10 +308,13 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
     if e.name == E_TOUCH_START {
         r.touch_start(e)
     } else if e.name == E_TOUCH_MOVE {
+        r.drag_move(e, draw, on)
         r.touch_move(e)
     } else if e.name == E_TOUCH_END {
+        r.drag_end(e, draw, on)
         r.touch_end(e, on)
     } else if e.name == E_TOUCH_CANCEL || e.name == E_SCROLL_BEGIN_DRAG {
+        r.drag_cancel(draw, on)
         r.touch_cancel()
     } else if e.name == E_SCROLL {
         r.scrolled(e)
@@ -331,8 +335,9 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
 }
 
 priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
-    if r.press.live { return }
+    if r.press.live || r.grab.live { return }
     let at = r.view.tree.find_slot(e.slot)
+    r.drag_start(at, e)
     while at != NONE && r.view.tree.nodes[at.to_u64()].flags & F_PRESS == 0 { at = r.view.tree.nodes[at.to_u64()].parent }
     if at == NONE { return }
     let i = at.to_u64()
@@ -348,6 +353,77 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     r.out.word(r.view.tree.nodes[i].slot)
     if r.view.tree.nodes[i].long_press != NONE { r.press.long = r.set_timer(LONG_PRESS) }
     if scrolls { r.press.show = r.set_timer(HOLD_DELAY) } else { r.hold(id) }
+}
+
+priv fn Runtime.drag_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, touched: u32, e: Native) {
+    let at = touched
+    while at != NONE && r.view.tree.nodes[at.to_u64()].flags & F_DRAG == 0 { at = r.view.tree.nodes[at.to_u64()].parent }
+    if at != NONE { r.grab.begin(r.view.tree.nodes[at.to_u64()].id, e.n[1], e.n[2], e.n[3], r.now) }
+}
+
+priv fn Runtime.drag_move<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    e: Native,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    if !r.grab.live || e.n[1] != r.grab.finger { return }
+    let x = e.n[2]
+    let y = e.n[3]
+    r.grab.note(x, y, r.now)
+    if r.grab.moving {
+        r.drag(.Move, x, y, draw, on)
+    } else if r.grab.starts(x, y) {
+        r.touch_cancel()
+        r.grab.moving = true
+        r.grab.x = x
+        r.grab.y = y
+        r.drag(.Start, x, y, draw, on)
+    }
+}
+
+priv fn Runtime.drag_end<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    e: Native,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    if !r.grab.live { return }
+    let mine = e.n[1] == r.grab.finger
+    if !mine && e.n[0] > 0.0 { return }
+    if r.grab.moving {
+        let x = if mine { e.n[2] } else { r.grab.last_x }
+        let y = if mine { e.n[3] } else { r.grab.last_y }
+        r.drag(.Lift, x, y, draw, on)
+    }
+    r.grab = Grab {}
+}
+
+priv fn Runtime.drag_cancel<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    if r.grab.live && r.grab.moving {
+        let x = r.grab.last_x
+        let y = r.grab.last_y
+        r.drag(.Cancel, x, y, draw, on)
+    }
+    r.grab = Grab {}
+}
+
+priv fn Runtime.drag<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    phase: DragPhase,
+    x: f32,
+    y: f32,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    let at = r.view.tree.find(r.grab.id)
+    if at == NONE { return }
+    let drag = r.grab.report(phase, x, y, r.now)
+    r.ask_view(Probe { id: r.grab.id, kind: P_DRAG, trail: r.trail(at), drag }, draw, on)
 }
 
 priv fn Runtime.touch_move<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
