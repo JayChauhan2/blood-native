@@ -31,7 +31,7 @@ Two packages belong to a release, with one version number:
 
 1. `BLOOD_TOOLCHAIN=X.Y.Z npm test` runs everything with that version, whatever is written elsewhere. Read the `UPGRADE.md` of [each Blood release](https://github.com/anomalyco/blood/releases) in between.
 2. Set `TESTED_BLOOD` in `packages/blood-native/tools/toolchain.mjs`. New builds of every app then use it, unless its `package.json` names another one.
-3. Set the version in `README.md` (the badge and "Start") and in `packages/blood-native/README.md`.
+3. Set the version in `README.md` (the badge and "Start"), `packages/blood-native/README.md`, `CONTRIBUTING.md` and `.github/workflows/test.yml`.
 4. Do "Each release" from the start, with a build for both phones.
 
 ## Versions

@@ -80,8 +80,8 @@ test('an app says which Blood it needs', () => {
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), 'blood-native': { blood } }))
   }
   assert.equal(toolchain(), TESTED_BLOOD)
-  choose('0.0.22')
-  assert.equal(toolchain(), '0.0.22')
+  choose('1.2.3')
+  assert.equal(toolchain(), '1.2.3')
   choose('latest')
   assert.throws(toolchain, /"blood" must be a version such as/)
 })
