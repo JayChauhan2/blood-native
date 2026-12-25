@@ -212,6 +212,7 @@ pub fn drag_tray(mut s: Tray, drag: native.Drag) {
 - `drag.phase` is `.Start`, `.Move`, `.Lift` or `.Cancel`. A drag begins after 8 points, so a tap stays a tap, and a button inside the view isn't pressed by a drag. `.Cancel` means the phone took the finger away, for example to go back a screen, or that the view went away. Every drag ends with one of the two.
 - `drag.across(from)` and `drag.down(from)` make the `native.Hand` that `v.spring_held` wants. Keep it in your state. `from` is where the view rests. One that is caught on its way there stays under the finger.
 - Inside something that scrolls, the scroll view takes the finger after a few points and the drag is cancelled.
+- On iOS a swipe anywhere on a pushed screen goes back. A screen with something to drag goes back only with a swipe from its left edge.
 - Every move runs `on` and `draw`.
 - A screen reader can't drag. Offer the same thing as a button too.
 

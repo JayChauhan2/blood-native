@@ -97,6 +97,7 @@ pub struct View<Msg> {
     parts: Parts = Parts {}
     under_bar: u32 = NONE
     slides: bool = false
+    drags: bool = false
     pull: Pull = Pull {}
     bar: StatusBar = .Auto
     top_bar: Option<StatusBar> = .None
@@ -123,6 +124,7 @@ pub fn View.start<Msg>(mut v: View<Msg>, env: Env) {
     v.moving = false
     v.under_bar = NONE
     v.slides = false
+    v.drags = false
     v.pull = Pull {}
     v.bar = .Auto
     v.top_bar = .None

@@ -252,3 +252,25 @@ test "a plain spring takes over from a held one" {
     t.settle()
     assert left(t) == 0.0
 }
+
+priv fn draw_pages(_: Card, mut v: View<CardMsg>) {
+    v.stack("nav") { v =>
+        v.screen("first", Screen {}) { v => v.text("t", "First", Style {}) }
+        v.screen("cards", Screen {}) { v =>
+            v.stack("inner") { v =>
+                v.screen("top", Screen {}) { v => v.col("card", Style {}) { v => v.on_drag { d => .Drag(d) } } }
+                v.screen("over", Screen {}) { v => v.text("t", "Over", Style {}) }
+            }
+        }
+        v.screen("last", Screen {}) { v => v.text("t", "Last", Style {}) }
+    }
+}
+
+test "a page with something to drag goes back only from its edge" {
+    for (platform, edge) in [(Platform.Ios, "false"), (Platform.Android, "")] {
+        let t = Test.open_in<Card, CardMsg>(Card {}, Env { platform }, draw_pages, on_card)
+        assert t.prop("nav/cards", "fullScreenSwipeEnabled") == edge
+        assert t.prop("nav/cards/inner/top", "fullScreenSwipeEnabled") == edge
+        for path in ["nav/first", "nav/last", "nav/cards/inner/over"] { assert t.prop(path, "fullScreenSwipeEnabled") == "" }
+    }
+}

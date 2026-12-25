@@ -48,6 +48,7 @@ pub fn View.on_drag<Msg>(mut v: View<Msg>, send: |Drag| -> Msg) {
     let i = v.parent().to_u64()
     if v.tree.nodes[i].flags & (F_PRESS | F_DRAG) == 0 { v.set_bool(i.to_u32(), K_COLLAPSABLE, false) }
     v.tree.nodes[i].flags |= F_DRAG
+    v.drags = true
     let id = v.tree.nodes[i].id
     if v.probing(id, P_DRAG) { v.reply = .Some(send(v.probe.drag)) }
 }

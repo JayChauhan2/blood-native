@@ -66,15 +66,19 @@ pub fn View.screen<Msg>(mut v: View<Msg>, key: str, s: Screen, body: |mut View<M
     let outer_bar = v.bar
     let outer_under = v.under_bar
     let outer_slides = v.slides
+    let outer_drags = v.drags
     let outer_head = v.head
     let outer_env = v.env
     if !android && !(s.presentation is .Push) { v.env = v.phone }
     v.slides = false
+    v.drags = false
     v.head = UNSET
     v.under_bar = if bar && !android { page } else { NONE }
     if !v.skips() { body(mut v) }
     let slides = v.slides || s.large_title
     v.slides = outer_slides
+    if v.drags && !android { v.set_str(i, K_FULL_SCREEN_SWIPE_ENABLED, "false") }
+    v.drags = v.drags || outer_drags
     v.under_bar = outer_under
     v.head = outer_head
     v.env = outer_env
