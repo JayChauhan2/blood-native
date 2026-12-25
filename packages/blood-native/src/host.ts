@@ -47,6 +47,9 @@ enum Kind {
   NameList,
   Asset,
   Colors,
+  BrushNone,
+  BrushCurrent,
+  Brush,
 }
 
 enum Ev {
@@ -282,6 +285,12 @@ export class Host {
         return this.device.asset(out.str())
       case Kind.Colors:
         return [this.color(out.word())]
+      case Kind.BrushNone:
+        return { type: 0, payload: 0 }
+      case Kind.BrushCurrent:
+        return { type: 2 }
+      case Kind.Brush:
+        return { type: 0, payload: this.color(out.word()) }
       default:
         return null
     }
@@ -437,6 +446,7 @@ export class Host {
           if (token) this.calls.set(token, null)
           const stop = this.device.call(module, method, args, (ok, status, body) => {
             if (token) this.reply(token, ok, status, body)
+            else if (!this.stopped && !ok && status !== 200) console.warn(`Blood Native: ${module}.${method} failed: ${body}`)
           })
           if (stop && this.calls.has(token)) this.calls.set(token, stop)
           break

@@ -13,7 +13,7 @@ export const wait = (ms: number) => new Promise((done) => setTimeout(done, ms))
 type Fault = ((path: string, change: string) => boolean) | null
 
 export const files = new Map<string, string>()
-export const fileFaults: { write: Fault; move: Fault } = { write: null, move: null }
+export const fileFaults: { read: ((path: string) => boolean) | null; write: Fault; move: Fault } = { read: null, write: null, move: null }
 
 const packages: Record<string, unknown> = {
   'expo-file-system': {
@@ -27,9 +27,14 @@ const packages: Record<string, unknown> = {
         return files.has(this.path)
       }
       textSync() {
+        if (fileFaults.read?.(this.path)) throw new Error('Temporary read failure')
         return files.get(this.path)
       }
-      write(text: string) {
+      async write(text: string) {
+        await null
+        this.writeSync(text)
+      }
+      writeSync(text: string) {
         if (fileFaults.write?.(this.path, text)) {
           files.set(this.path, text.slice(0, 5))
           throw new Error('Interrupted write')

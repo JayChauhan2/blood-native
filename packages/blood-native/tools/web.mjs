@@ -4,7 +4,7 @@ import { createRequire } from 'node:module'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { BloodError, buildWasm } from './compile.mjs'
-import { assetFiles, inRepository, syncProject } from './project.mjs'
+import { inRepository, syncProject, webAssetFiles } from './project.mjs'
 
 const own = fileURLToPath(new URL('..', import.meta.url))
 const packed = join(own, 'web/runtime.js')
@@ -22,6 +22,7 @@ function page(project, mode) {
   return readFileSync(join(own, 'web/page.html'), 'utf8')
     .replace('%MODE%', ` ${mode}`)
     .replace('%TITLE%', title.replace(/[<>&]/g, ''))
+    .replace('%PICTURES%', () => JSON.stringify(webAssetFiles(project)).replace(/</g, '\\u003c'))
 }
 
 export async function exportWeb(project, out) {
@@ -30,7 +31,7 @@ export async function exportWeb(project, out) {
   copyFileSync(await buildWasm(project), join(out, 'app.wasm'))
   writeFileSync(join(out, 'runtime.js'), runtime())
   writeFileSync(join(out, 'index.html'), page(project, `data-version="${hash}"`))
-  for (const name of assetFiles(project)) cpSync(join(project.root, 'assets', name), join(out, 'assets', name))
+  for (const name of webAssetFiles(project)) cpSync(join(project.root, 'assets', name), join(out, 'assets', name))
 }
 
 export async function serveWeb(project, port, say) {
@@ -66,7 +67,7 @@ export async function serveWeb(project, port, say) {
     }
     if (path.startsWith('/assets/')) {
       const name = decodeURIComponent(path.slice(8))
-      if (assetFiles(project).includes(name)) {
+      if (webAssetFiles(project).includes(name)) {
         const kind = name.split('.').pop().toLowerCase().replace('jpg', 'jpeg')
         return send(`image/${kind}`, readFileSync(join(project.root, 'assets', name)))
       }

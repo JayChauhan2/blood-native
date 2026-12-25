@@ -1,18 +1,64 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from '../tools/create.mjs'
 import { TESTED_BLOOD } from '../tools/toolchain.mjs'
-import { assetFiles, openProject, repository, syncProject } from '../tools/project.mjs'
+import { assetFiles, openProject, repository, syncProject, webAssetFiles } from '../tools/project.mjs'
 import { describeTests } from '../tools/test.mjs'
 import { exportWeb } from '../tools/web.mjs'
 
 const folder = () => mkdtempSync(join(tmpdir(), 'blood-native-'))
+
+const command = join(repository, 'packages/blood-native/bin/blood-native.mjs')
+const cli = (args: string[], cwd = folder(), env = process.env) =>
+  spawnSync(process.execPath, [command, ...args], { cwd, env, encoding: 'utf8', timeout: 10000 })
+
+for (const flag of ['--version', '-v']) {
+  test(`${flag} prints the library version from any folder`, () => {
+    const { version } = JSON.parse(readFileSync(join(repository, 'packages/blood-native/package.json'), 'utf8'))
+    const { status, stdout, stderr } = cli([flag])
+    assert.equal(status, 0, stderr)
+    assert.equal(stdout, `${version}\n`)
+    assert.equal(stderr, '')
+  })
+}
+
+for (const args of [[], ['--help'], ['-h'], ...['new', 'web', 'export', 'doctor', 'sync'].flatMap((name) =>
+  ['--help', '-h'].map((flag) => [name, flag])), ['new', '--no-install', '--help']]) {
+  test(`help with ${args.join(' ') || 'no arguments'} does not need an app or run a command`, () => {
+    const help = cli(['help'])
+    assert.equal(help.status, 0, help.stderr)
+    assert.match(help.stdout, /blood-native new <folder>/)
+    const { status, stdout, stderr } = cli(args)
+    assert.equal(status, 0, stderr)
+    assert.equal(stdout, help.stdout)
+    assert.equal(stderr, '')
+  })
+}
+
+test('help does not consume options following the option terminator', () => {
+  const { status, stdout, stderr } = cli(['sync', '--', '--help'])
+  assert.equal(status, 1)
+  assert.equal(stdout, '')
+  assert.match(stderr, /package.json/)
+})
+
+test('test still forwards help and version flags to Blood', () => {
+  const root = folder()
+  cpSync(join(repository, 'template'), root, { recursive: true, filter: (path) => !/\.blood(-native)?$/.test(path) || /src[/\\].*\.blood$/.test(path) })
+  writeFileSync(join(root, 'test'), 'console.log(JSON.stringify(process.argv.slice(2)))')
+  for (const flag of ['--help', '-h', '--version', '-v']) {
+    const { status, stdout, stderr } = cli(['test', '--project', root, flag], root, { ...process.env, BLOOD: process.execPath })
+    assert.equal(status, 0, stderr)
+    assert.deepEqual(JSON.parse(stdout), [flag])
+    assert.equal(stderr, '')
+  }
+})
 
 test('new writes an app with its own names', () => {
   const root = join(folder(), 'My First App')
@@ -80,8 +126,8 @@ test('an app says which Blood it needs', () => {
     writeFileSync(path, JSON.stringify({ ...JSON.parse(readFileSync(path, 'utf8')), 'blood-native': { blood } }))
   }
   assert.equal(toolchain(), TESTED_BLOOD)
-  choose('0.0.22')
-  assert.equal(toolchain(), '0.0.22')
+  choose('1.2.3')
+  assert.equal(toolchain(), '1.2.3')
   choose('latest')
   assert.throws(toolchain, /"blood" must be a version such as/)
 })
@@ -92,6 +138,20 @@ test('pictures go into the app, its icons do not', () => {
   writeFileSync(join(root, 'assets/cat.png'), '')
   writeFileSync(join(root, 'assets/cat@2x.png'), '')
   assert.deepEqual(assetFiles(openProject(root)), ['cat.png'])
+})
+
+test('sharper pictures go into the browser preview, next to the picture they belong to', async () => {
+  const root = folder()
+  cpSync(join(repository, 'template'), root, { recursive: true, filter: (path) => !/\.blood(-native)?$/.test(path) || /src[/\\].*\.blood$/.test(path) })
+  mkdirSync(join(root, 'assets/pets'))
+  for (const name of ['cat.png', 'cat@2x.png', 'pets/dog.jpg', 'pets/dog@3x.jpg', 'icon@2x.png', 'lost@2x.png']) writeFileSync(join(root, 'assets', name), name)
+  const wanted = ['cat.png', 'cat@2x.png', 'pets/dog.jpg', 'pets/dog@3x.jpg']
+  const project = openProject(root)
+  assert.deepEqual(webAssetFiles(project), wanted)
+  const out = folder()
+  await exportWeb(project, out)
+  assert.deepEqual(readdirSync(join(out, 'assets'), { recursive: true }).map((name) => String(name).replaceAll('\\', '/')).sort(), [...wanted, 'pets'].sort())
+  assert.ok(readFileSync(join(out, 'index.html'), 'utf8').includes(`id="pictures">${JSON.stringify(wanted)}</script>`))
 })
 
 test('an exported page names the sources it was made from', async () => {
@@ -118,8 +178,15 @@ test('test results name the test, the line and what was compared', () => {
   assert.equal(text, '✓ zero at first\n✗ a tap counts\n    src/main_tests.blood:6\n    "1" != "2"\n\n1 passed, 1 failed')
 })
 
+test('new prints a cd that works when the folder has a space', () => {
+  for (const [path, line] of [['todo', 'cd todo'], ['My App', 'cd "My App"'], ['My Apps/todo', 'cd "My Apps/todo"']]) {
+    const { status, stdout, stderr } = spawnSync(process.execPath, [command, 'new', path, '--no-install'], { cwd: folder(), encoding: 'utf8' })
+    assert.equal(status, 0, stderr)
+    assert.ok(stdout.includes(`\n  ${line}\n`), stdout)
+  }
+})
+
 const web = (port: string) => {
-  const command = join(repository, 'packages/blood-native/bin/blood-native.mjs')
   return spawnSync(process.execPath, [command, 'web', '--project', join(repository, 'template'), '--port', port], { encoding: 'utf8', timeout: 10000 })
 }
 

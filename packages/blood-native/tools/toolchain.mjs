@@ -5,13 +5,17 @@ import { homedir } from 'node:os'
 import { delimiter, dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-export const TESTED_BLOOD = '0.0.20'
+export const TESTED_BLOOD = '0.0.22'
 
 const here = fileURLToPath(new URL('.', import.meta.url))
 
-export function onPath(name) {
+function onPathAll(name) {
   const folders = (process.env.PATH ?? '').split(delimiter).filter((folder) => folder && !/node_modules/.test(folder))
-  return folders.map((folder) => join(folder, name)).find((path) => existsSync(path)) ?? null
+  return folders.map((folder) => join(folder, name)).filter((path) => existsSync(path))
+}
+
+export function onPath(name) {
+  return onPathAll(name)[0] ?? null
 }
 
 export function findBlood() {
@@ -23,6 +27,36 @@ export function findBlood() {
 
 export function bloodVersion(blood = findBlood()) {
   return execFileSync(blood, ['--version'], { encoding: 'utf8' }).trim()
+}
+
+function versionLine(result) {
+  const lines = `${result.stdout}\n${result.stderr}`
+    .split('\n')
+    .map((text) => text.trim())
+    .filter(Boolean)
+  return lines.find((text) => /^(?:openjdk|java|jdk)\b/i.test(text)) ?? lines.find((text) => /\bversion\b/i.test(text)) ?? lines[0] ?? null
+}
+
+function javaVersion(java) {
+  for (const args of [['--version'], ['-version']]) {
+    const result = spawnSync(java, args, { encoding: 'utf8', timeout: 5000 })
+    if (result.error?.code === 'ETIMEDOUT') return null
+    if (result.status !== 0) continue
+    const line = versionLine(result)
+    if (line) return line
+  }
+  return null
+}
+
+export function findJdk() {
+  const candidates = [process.env.JAVA_HOME && join(process.env.JAVA_HOME, 'bin/java'), ...onPathAll('java')]
+  return candidates.find((java) => java && existsSync(java) && javaVersion(java)) ?? null
+}
+
+export function jdkVersion(jdk = findJdk()) {
+  const version = jdk && javaVersion(jdk)
+  if (!version) throw new Error('A JDK was not found. Install one from https://adoptium.net, or set JAVA_HOME.')
+  return version
 }
 
 export function findNdk() {

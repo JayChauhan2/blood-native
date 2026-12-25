@@ -31,17 +31,27 @@ export function bloodFiles(root) {
 }
 
 const PICTURES = /\.(png|jpe?g|webp|gif)$/i
+const SHARPER = /@\dx(?=\.)/
 const CONFIGS = ['app.json', 'app.config.js', 'app.config.cjs', 'app.config.mjs', 'app.config.ts']
 
-export function assetFiles(project) {
+function pictures(project) {
   const root = join(project.root, 'assets')
   if (!existsSync(root)) return []
   const configs = CONFIGS.map((name) => join(project.root, name)).filter((path) => existsSync(path))
   const icons = configs.map((path) => readFileSync(path, 'utf8')).join('\n')
   return readdirSync(root, { recursive: true })
     .map((name) => name.split('\\').join('/'))
-    .filter((name) => PICTURES.test(name) && !/@\dx\./.test(name) && !icons.includes(`assets/${name}`))
+    .filter((name) => PICTURES.test(name) && !icons.includes(`assets/${name}`))
     .sort()
+}
+
+export function assetFiles(project) {
+  return pictures(project).filter((name) => !SHARPER.test(name))
+}
+
+export function webAssetFiles(project) {
+  const all = pictures(project)
+  return all.filter((name) => all.includes(name.replace(SHARPER, '')))
 }
 
 export function openProject(root) {

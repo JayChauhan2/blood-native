@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { readFileSync } from 'node:fs'
 import { basename, resolve } from 'node:path'
 import { parseArgs } from 'node:util'
 import { paint } from '../tools/color.mjs'
@@ -17,6 +18,8 @@ const HELP = `Write iOS and Android apps in Blood.
   --project <folder>            the app to work on (this folder)
   --port <number>               for web (4800)
   --no-install                  for new: do not run npm install
+  --help, -h                    print this help
+  --version, -v                 print the library version
 
 Run the app on a phone or a simulator with Expo:
 
@@ -40,7 +43,7 @@ const commands = {
     const { createApp } = await import('../tools/create.mjs')
     const folder = resolve(positionals[0])
     createApp(folder, { install: values.install, say })
-    say(`\nMade ${basename(folder)}. Next:\n\n  cd ${positionals[0]}${values.install ? '' : '\n  npm install'}\n  npx expo start\n`)
+    say(`\nMade ${basename(folder)}. Next:\n\n  cd ${quoted(positionals[0])}${values.install ? '' : '\n  npm install'}\n  npx expo start\n`)
   },
 
   async test() {
@@ -92,16 +95,35 @@ function options() {
   })
 }
 
+function quoted(path) {
+  return /\s/.test(path) ? `"${path}"` : path
+}
+
 function portFrom(text) {
   const port = Number(text)
   if (!Number.isInteger(port) || port < 1 || port > 65535) throw new Error(`--port must be a number from 1 to 65535, and is "${text}".`)
   return port
 }
 
+function hasHelp(args) {
+  const end = args.indexOf('--')
+  return (end < 0 ? args : args.slice(0, end)).some((arg) => arg === '--help' || arg === '-h')
+}
+
 try {
-  const run = commands[command.replace(/^--?/, '')]
-  if (!run) throw new Error(`There is no command "${command}".\n\n${HELP}`)
-  await run()
+  const name = command.replace(/^--?/, '')
+  const run = Object.hasOwn(commands, name) ? commands[name] : undefined
+  if (command === '--version' || command === '-v') {
+    say(JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8')).version)
+  } else if (command === '--help' || command === '-h') {
+    commands.help()
+  } else if (!run) {
+    throw new Error(`There is no command "${command}".\n\n${HELP}`)
+  } else if (name !== 'test' && hasHelp(rest)) {
+    commands.help()
+  } else {
+    await run()
+  }
 } catch (error) {
   console.error(error.message)
   process.exitCode = 1

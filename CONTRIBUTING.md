@@ -7,13 +7,13 @@ Thanks for looking inside. The project is young, so a short issue before a big c
 You need:
 
 - Node 22.18, 24.3 or newer.
-- [Blood](https://blood-lang.org) 0.0.20.
+- [Blood](https://blood-lang.org) 0.0.22.
 - A clang that can write WebAssembly: `brew install llvm lld` on a Mac, `sudo apt-get install clang lld` on Ubuntu, or the NDK from Android Studio.
 - `brew install binaryen`, if you want hot reload to be faster.
 - Xcode or Android Studio, only to build an app for a phone.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.20/tools/install/install.sh | sh -s -- --version 0.0.20
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh | sh -s -- --version 0.0.22
 npm ci
 node packages/blood-native/bin/blood-native.mjs doctor
 npm test
@@ -21,6 +21,8 @@ npm run check
 ```
 
 [The workflow](.github/workflows/test.yml) runs the same steps on Ubuntu for every push and pull request.
+
+[Another one](.github/workflows/daily.yml) runs every day. It runs all tests with the newest Blood, and makes a new app with the newest Blood, the newest Expo and Expo's preview. Each app is built for Android and iOS, and opened on an iPhone simulator.
 
 ## Trying a change
 

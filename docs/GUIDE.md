@@ -206,7 +206,7 @@ pub fn drag_tray(mut s: Tray, drag: native.Drag) {
 ## Fields and switches
 
 ```blood
-v.field("name", s.name, native.Field { placeholder: "Your name", capitalize: .Words, return_key: .Done, autofocus: true }, native.Style { height: 52.0, padding_x: 14.0, radius: 12.0, background: CARD }) { move t => .Name(move t) }
+v.field("name", s.name, native.Field { placeholder: "Your name", capitalize: .Words, return_key: .Done, autofocus: true, tint: BLOOD }, native.Style { height: 52.0, padding_x: 14.0, radius: 12.0, background: CARD }) { move t => .Name(move t) }
 v.on_submit(.Save)
 
 v.switch("news", s.news, BLOOD) { on => .News(on) }
@@ -221,6 +221,7 @@ A field shows what is in the state. To limit or change what people type, change 
 - `max_length` is the most characters the field takes. `0` means no limit.
 - `editable: false` shows the text, but nobody can change it.
 - `autocorrect: false` turns the phone's corrections off, for a user name or a code.
+- `tint` is the color of the cursor and of selected text.
 - `keep_focus` leaves the keyboard open after the return key, to add one thing after another.
 
 ```blood
@@ -237,6 +238,22 @@ v.image("map", "asset:map.png", .Contain, native.Style { height: 120.0 })
 ```
 
 `asset:map.png` is the file `assets/map.png`. Add `map@2x.png` and `map@3x.png` next to it for sharper screens.
+
+For vector graphics and icons, `v.svg` draws native SVG nodes (`v.path`, `v.circle`, `v.rect`, `v.line`, `v.svg_group`) backed by `react-native-svg` on iOS and Android and `<svg>` in the browser. Set `color` on `Svg` or `Style` to drive `.Current` (`currentColor`) brushes:
+
+```blood
+v.svg("heart", native.Svg { width: 24.0, height: 24.0, vb_width: 24.0, vb_height: 24.0, color: BLOOD }, native.Style {}) { v =>
+    v.path("shape", "M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z", native.Shape {
+        fill: .None
+        stroke: .Current
+        stroke_width: 2.0
+        stroke_cap: .Round
+        stroke_join: .Round
+    })
+}
+```
+
+A shape takes the `fill` and `stroke` it does not set from its group, and is not drawn when no group sets them. New apps come with `react-native-svg`. An app made with 0.1.1 or older needs `npx expo install react-native-svg`.
 
 ## Scrolling and lists
 
@@ -279,7 +296,7 @@ v.stack("nav") { v =>
         v.scroll("page", native.Style { padding: 20.0 }) { v => v.text("hi", "Hello", native.Style {}) }
     }
     if s.open >= 0 {
-        v.screen("person", native.Screen { title: "Person" }) { v =>
+        v.screen("person", native.Screen { title: "Person", back: "People", background: CARD }) { v =>
             v.on_back(.Close)
             v.text("name", s.people[s.open.to_u64()], native.Style { font_size: 30.0 })
         }
@@ -295,7 +312,7 @@ v.stack("nav") { v =>
 
 `on_back` is sent for the back button, the swipe, Android's back gesture and a sheet that is pulled down. Your `on` then changes the state so the screen is not drawn any more. `presentation` is `.Push`, `.Modal`, `.Sheet` or `.FullScreen`.
 
-`left` puts a button on the left of the bar, and `v.on_left` is its message, like `right` and `v.on_right`. `title_color` is the color of the title. `header: false` leaves the bar out.
+`left` puts a button on the left of the bar, and `v.on_left` is its message, like `right` and `v.on_right`. `title_color` is the color of the title. `back` is the text next to the back arrow on iOS, which has none without it. `background` is the color of the page. `header: false` leaves the bar out.
 
 ```blood
 v.stack("steps") { v =>
@@ -323,6 +340,8 @@ if s.adding { v.every("tick", 1000.0, .Tick) }
 if s.failed { v.after("hide", 3000.0, .Hide) }
 v.on_open(.Opened)
 ```
+
+If a request works on a phone but the browser preview says `Failed to fetch`, check the browser console for a CORS error. The browser can read a response from another origin only if the server allows it. If you control the server, configure it to allow the preview's origin with `Access-Control-Allow-Origin`. You can also try the request on a phone or in a simulator.
 
 Things that just happen are commands. `on` gives them to `cmds`:
 
@@ -443,7 +462,7 @@ if s.busy { v.call("load", "storage", "get", "[\"people\"]") { move r => .Found(
 cmds.save("people", std.json.encode(s.people))
 ```
 
-Saves are written to a second file before replacing the saved file. An interrupted replacement can be recovered on startup; unreadable files are kept under a separate name.
+Saves are written to a second file before replacing the saved file. An interrupted replacement can be recovered on startup; malformed saved files are kept under a separate name. If reading the file fails, the host does not replace it with an empty save.
 
 `@derive(std.Json)` on `State` is for hot reload. It lets the app keep its state when you save a file.
 
@@ -511,10 +530,12 @@ A release build compiles your Blood code to machine code for the phone and links
 
 ## The version of Blood
 
+`npx blood-native --version` (or `-v`) prints the library's version. Use `--help` (or `-h`) to list the commands, on its own or after a command. The `test` command passes its options to Blood.
+
 Blood is young and changes often, so every app is built with the version this library was tested with. The line is in `workspace.blood`, which Blood Native writes. Blood switches to that version by itself and downloads it if you don't have it. To use another one, name it in `package.json`:
 
 ```json
 { "blood-native": { "blood": "0.0.20" } }
 ```
 
-`npx blood-native doctor` says when the version you installed is not the tested one. With `BLOOD_TOOLCHAIN=local` in front of a command, Blood keeps the version you installed.
+`npx blood-native doctor` says when the version you installed is not the tested one. It also says whether it found a JDK for `npx expo run:android`. With `BLOOD_TOOLCHAIN=local` in front of a command, Blood keeps the version you installed.

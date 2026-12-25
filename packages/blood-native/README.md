@@ -8,7 +8,7 @@ This is an early alpha. Names can change, and Blood itself is pre-alpha.
 
 ## Start
 
-You need [Node](https://nodejs.org) 22.13 or newer, [Blood](https://blood-lang.org) 0.0.20, and a clang that can write WebAssembly (`brew install llvm lld`, or the NDK from Android Studio).
+You need [Node](https://nodejs.org) 22.13 or newer, [Blood](https://blood-lang.org) 0.0.22, and a clang that can write WebAssembly (`brew install llvm lld`, or the NDK from Android Studio).
 
 ```sh
 npx blood-native doctor
@@ -17,7 +17,7 @@ cd my-app
 npx expo start
 ```
 
-If you have another version of Blood, it downloads 0.0.20 the first time you build an app.
+If you have another version of Blood, it downloads 0.0.22 the first time you build an app.
 
 `doctor` checks your tools and says what is missing. `new` writes the app and installs its packages. Then scan the QR code with Expo Go, or press `i` or `a` for a simulator. The app is `src/main.blood`, and it reloads when you save.
 
@@ -81,7 +81,17 @@ A new app comes with an `AGENTS.md` that explains all of this to a coding agent.
 | Release builds for iOS and Android | machine code |
 | `npx blood-native web`, the browser preview | WebAssembly |
 
-In a release build, one update is less work than in React Native: 12.8 ms against 21.1 ms to open 500 rows, 8.4 ms against 18.6 ms to change all of them (medians on an iPhone simulator). In development your code runs as JavaScript, and that is slower than React Native.
+In a release build, the new screen is there up to 13 times faster than in React Native with `memo`:
+
+| | Blood Native | React Native |
+| --- | --- | --- |
+| Type a letter in a search of 50,000 names | **7.2 ms** | 93.7 ms |
+| Select a row in a list of 10,000 | **2.1 ms** | 16.7 ms |
+| Swap two rows | **4.1 ms** | 21.7 ms |
+| Create the list | 28.5 ms | **28.1 ms** |
+| Clear it | 6.1 ms | **3.8 ms** |
+
+The numbers are the middle of 5 runs on an iPhone simulator. [All results, and how to run them yourself](https://github.com/erkamyaman/blood-native/tree/main/examples/bench). While you develop, your code runs as JavaScript, and that is slower than React Native.
 
 ## Limits
 

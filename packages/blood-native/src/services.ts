@@ -16,9 +16,10 @@ class Store {
   }
 
   private read(file: any): Record<string, string> | null {
+    if (!file.exists) return null
+    const data = file.textSync()
     try {
-      if (!file.exists) return null
-      const value = JSON.parse(file.textSync())
+      const value = JSON.parse(data)
       if (value && typeof value === 'object' && !Array.isArray(value) && Object.values(value).every((item) => typeof item === 'string')) return value
     } catch {}
     return null
@@ -34,12 +35,8 @@ class Store {
 
   private open(): Record<string, string> {
     if (this.values) return this.values
-    try {
-      this.values = this.read(this.file()) ?? this.read(this.file(`${STORE}.pending`)) ?? {}
-    } catch {
-      this.values = {}
-    }
-    return this.values!
+    this.values = this.read(this.file()) ?? this.read(this.file(`${STORE}.pending`)) ?? {}
+    return this.values
   }
 
   private save(): void {
@@ -50,7 +47,7 @@ class Store {
     if (!main.exists && this.file(pendingName).exists) this.file(pendingName).moveSync(main)
     const pending = this.file(pendingName)
     const data = JSON.stringify(this.values)
-    pending.write(data)
+    pending.writeSync(data)
     if (pending.textSync() !== data) throw new Error('Incomplete save')
     pending.moveSync(main, { overwrite: true })
   }

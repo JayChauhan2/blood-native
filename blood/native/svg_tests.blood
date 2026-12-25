@@ -1,0 +1,114 @@
+namespace native
+
+@derive(Eq)
+enum SvgMsg { Toggle, Step }
+
+struct SvgState {
+    active: bool = false
+    step: u32 = 0
+}
+
+priv fn draw_svg(s: SvgState, mut v: View<SvgMsg>) {
+    let tint = if s.active { rgb(0xC4122F) } else { rgb(0x112233) }
+    v.svg("icon", Svg { width: 32.0, height: 32.0, vb_width: 24.0, vb_height: 24.0, color: tint }, Style {}) { v =>
+        v.svg_group("g", Shape { stroke: .Current, stroke_width: 2.0, stroke_cap: .Round, stroke_join: .Round }) { v =>
+            v.path("heart", "M12 21s-7-4.5-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.5-7 10-7 10z", Shape {
+                fill: if s.active { .Solid(rgb(0xC4122F)) } else { .None }
+            })
+            if s.step > 0 {
+                v.circle("dot", 18.0, 6.0, 3.0, Shape { fill: .Solid(WHITE), stroke: .None })
+                v.rect("box", 2.0, 2.0, 20.0, 20.0, 4.0, 4.0, Shape { fill: .None })
+                v.line("slash", 4.0, 20.0, 20.0, 4.0, Shape { stroke_width: 1.5 })
+            }
+        }
+    }
+    v.button("toggle", "Toggle", .Toggle, Style {})
+    v.button("step", "Step", .Step, Style {})
+}
+
+priv fn on_svg(mut s: SvgState, move msg: SvgMsg, mut _: Cmds<SvgMsg>) {
+    match move msg {
+        .Toggle => { s.active = !s.active }
+        .Step => { s.step += 1 }
+    }
+}
+
+test "svg picks platform root view and sets viewBox and brushes" {
+    let ios = Test.open_in<SvgState, SvgMsg>(SvgState {}, Env { platform: .Ios }, draw_svg, on_svg)
+    assert ios.sketch().contains("RNSVGSvgView")
+    assert ios.prop("icon", "vbWidth") == "24.0"
+    assert ios.prop("icon", "bbWidth") == "32.0"
+    assert ios.prop("icon", "color") == "#${rgb(0x112233).argb}"
+    assert ios.prop("icon/g", "stroke") == "currentColor"
+    assert ios.prop("icon/g", "strokeLinecap") == "1.0"
+    assert ios.prop("icon/g", "strokeLinejoin") == "1.0"
+    assert ios.prop("icon/g/heart", "fill") == "none"
+
+    let android = Test.open_in<SvgState, SvgMsg>(SvgState {}, Env { platform: .Android }, draw_svg, on_svg)
+    assert android.sketch().contains("RNSVGSvgViewAndroid")
+    assert android.prop("icon", "vbHeight") == "24.0"
+}
+
+test "svg updates brushes and adds and drops child shapes" {
+    let t = Test.open<SvgState, SvgMsg>(SvgState {}, draw_svg, on_svg)
+    assert !t.has("icon/g/dot")
+    t.tap("toggle")
+    assert t.prop("icon", "color") == "#${rgb(0xC4122F).argb}"
+    assert t.prop("icon/g/heart", "fill") == "#${rgb(0xC4122F).argb}"
+    t.tap("toggle")
+    assert t.prop("icon/g/heart", "fill") == "none"
+    t.tap("step")
+    assert t.has("icon/g/dot")
+    assert t.has("icon/g/box")
+    assert t.has("icon/g/slash")
+    assert t.prop("icon/g/box", "rx") == "4.0"
+    assert t.prop("icon/g/slash", "strokeWidth") == "1.5"
+}
+
+@derive(Eq)
+enum ResetMsg { Override, Inherit }
+
+struct ResetState { custom: bool = false }
+
+priv fn draw_reset(s: ResetState, mut v: View<ResetMsg>) {
+    v.svg("icon", Svg { width: 24.0, height: 24.0 }, Style {}) { v =>
+        v.svg_group("g", Shape { fill: .Solid(rgb(0x111111)), fill_rule: .Evenodd, stroke: .Solid(rgb(0x222222)), stroke_width: 4.0, stroke_cap: .Round, stroke_join: .Round }) { v =>
+            v.path("child", "M0 0L10 10", if s.custom {
+                Shape { fill: .Solid(WHITE), fill_rule: .Nonzero, stroke_width: 2.0, stroke_cap: .Butt, stroke_join: .Miter }
+            } else {
+                Shape {}
+            })
+        }
+    }
+    v.button("override", "Override", .Override, Style {})
+    v.button("inherit", "Inherit", .Inherit, Style {})
+}
+
+priv fn on_reset(mut s: ResetState, move msg: ResetMsg, mut _: Cmds<ResetMsg>) {
+    match move msg {
+        .Override => { s.custom = true }
+        .Inherit => { s.custom = false }
+    }
+}
+
+test "svg child overrides default enums and resets native ownership on inherit" {
+    let t = Test.open<ResetState, ResetMsg>(ResetState {}, draw_reset, on_reset)
+    assert t.prop("icon/g/child", "propList") == ""
+    assert t.prop("icon/g/child", "strokeWidth") == ""
+
+    t.tap("override")
+    assert t.prop("icon/g/child", "fillRule") == "1.0"
+    assert t.prop("icon/g/child", "strokeLinecap") == "0.0"
+    assert t.prop("icon/g/child", "strokeLinejoin") == "0.0"
+    assert t.prop("icon/g/child", "strokeWidth") == "2.0"
+    assert t.prop("icon/g/child", "propList").contains("\"fillRule\"")
+    assert t.prop("icon/g/child", "propList").contains("\"strokeLinecap\"")
+    assert t.prop("icon/g/child", "propList").contains("\"strokeLinejoin\"")
+    let custom_slot = t.app.view.tree.nodes[t.app.view.tree.find(Id.of("icon/g/child")).to_u64()].slot
+
+    t.tap("inherit")
+    assert t.prop("icon/g/child", "propList") == ""
+    assert t.prop("icon/g/child", "strokeWidth") == ""
+    let reset_slot = t.app.view.tree.nodes[t.app.view.tree.find(Id.of("icon/g/child")).to_u64()].slot
+    assert reset_slot != custom_slot
+}
