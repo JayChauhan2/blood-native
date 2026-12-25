@@ -313,6 +313,8 @@ if s.failed { v.after("hide", 3000.0, .Hide) }
 v.on_open(.Opened)
 ```
 
+If a request works on a phone but the browser preview says `Failed to fetch`, check the browser console for a CORS error. The browser can read a response from another origin only if the server allows it. If you control the server, configure it to allow the preview's origin with `Access-Control-Allow-Origin`. You can also try the request on a phone or in a simulator.
+
 Things that just happen are commands. `on` gives them to `cmds`:
 
 ```blood
