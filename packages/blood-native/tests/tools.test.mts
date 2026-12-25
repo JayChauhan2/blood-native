@@ -1,11 +1,13 @@
 import assert from 'node:assert/strict'
-import { spawnSync } from 'node:child_process'
+import { execFile, spawnSync } from 'node:child_process'
 import { once } from 'node:events'
 import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
+import { setTimeout as wait } from 'node:timers/promises'
+import { promisify } from 'node:util'
 import { createApp } from '../tools/create.mjs'
 import { TESTED_BLOOD } from '../tools/toolchain.mjs'
 import { assetFiles, openProject, repository, syncProject, webAssetFiles } from '../tools/project.mjs'
@@ -97,6 +99,38 @@ test('the hash follows the sources, not the tests', () => {
   assert.equal(syncProject(project).hash, first.hash)
   writeFileSync(join(root, 'src/more.blood'), 'namespace app\n\npub fn more() -> u32 { 1 }\n')
   assert.notEqual(syncProject(project).hash, first.hash)
+})
+
+test('two programs can build one app at the same time', async () => {
+  const root = folder()
+  cpSync(join(repository, 'template'), root, { recursive: true, filter: (path) => !/\.blood(-native)?$/.test(path) || /src\/.*\.blood$/.test(path) })
+  const tool = (name: string, body: string) => {
+    const path = join(root, name)
+    writeFileSync(path, `#!/bin/sh\nfor out; do :; done\n${body}\n`, { mode: 0o755 })
+    return path
+  }
+  const env = {
+    ...process.env,
+    BLOOD: tool('blood', 'echo $PPID > "$out"'),
+    BLOOD_CC: tool('clang', 'echo wasm32'),
+    BLOOD_WASM_LD: tool('wasm-ld', 'exit 0'),
+    BLOOD_WASM2JS: tool('wasm2js', 'printf \'export var makers = "%s\' $(cat "$1") > "$out"\nsleep 0.6\necho " $(cat "$1") $PPID\\";" >> "$out"'),
+  }
+  const program = `
+    const { openProject, syncProject } = await import(${JSON.stringify(new URL('../tools/project.mjs', import.meta.url).href)})
+    const { buildScript, scriptFile } = await import(${JSON.stringify(new URL('../tools/compile.mjs', import.meta.url).href)})
+    const { readFileSync } = await import('node:fs')
+    const project = openProject(${JSON.stringify(root)})
+    await buildScript(project, syncProject(project))
+    const run = ({ code }) => console.log(new Function(code)().makers)
+    new Function('require', 'module', readFileSync(scriptFile(project), 'utf8'))(() => ({ run }), {})
+  `
+  const build = async (delay: number) => {
+    await wait(delay)
+    const { stdout } = await promisify(execFile)(process.execPath, ['--input-type=module', '-e', program], { env })
+    return new Set(stdout.trim().split(' ')).size
+  }
+  assert.deepEqual(await Promise.all([build(0), build(300)]), [1, 1])
 })
 
 test('a test that does not compile shows what the compiler says', () => {

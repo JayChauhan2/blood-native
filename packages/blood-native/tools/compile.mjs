@@ -1,5 +1,5 @@
 import { execFile } from 'node:child_process'
-import { readFileSync, renameSync, writeFileSync } from 'node:fs'
+import { readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { promisify } from 'node:util'
 import { fileURLToPath } from 'node:url'
@@ -70,8 +70,8 @@ const WASM_FEATURES = [
   '--enable-reference-types',
 ]
 
-export async function buildWasm(project) {
-  const out = join(project.work, 'app.wasm')
+export async function buildWasm(project, name = 'app.wasm') {
+  const out = join(project.work, name)
   await blood(
     project,
     ['build', 'bn_host', '--emit', 'cdylib', '--target', 'wasm32-unknown-unknown', '-o', out],
@@ -98,20 +98,28 @@ export async function buildScript(project, { hash, release = false }) {
 }
 
 export function replaceFile(path, text) {
-  writeFileSync(`${path}.new`, text)
-  renameSync(`${path}.new`, path)
+  const next = `${path}.${process.pid}`
+  writeFileSync(next, text)
+  renameSync(next, path)
 }
 
 async function translate(project, release) {
-  const wasm = await buildWasm(project)
   const [tool, ...first] = findWasm2js()
-  const raw = join(project.work, release ? 'app.release.raw' : 'app.raw')
-  await run(tool, [...first, wasm, ...WASM_FEATURES, release ? '-O3' : '-O1', '-o', raw], { maxBuffer: 1 << 26 })
-  const body = readFileSync(raw, 'utf8')
-    .replace(/^import \* as env from ['"]env['"];?\s*$/m, 'var env = {};')
-    .replace(/^import .*$/gm, '')
-    .replace(/^export var (\w+) = (.*);$/gm, 'exports.$1 = $2;')
-  return `var exports = {};\n${body}\nreturn exports;`
+  const own = `${release ? 'release' : 'app'}.${process.pid}`
+  const wasm = join(project.work, `${own}.wasm`)
+  const raw = join(project.work, `${own}.raw`)
+  try {
+    await buildWasm(project, `${own}.wasm`)
+    await run(tool, [...first, wasm, ...WASM_FEATURES, release ? '-O3' : '-O1', '-o', raw], { maxBuffer: 1 << 26 })
+    const body = readFileSync(raw, 'utf8')
+      .replace(/^import \* as env from ['"]env['"];?\s*$/m, 'var env = {};')
+      .replace(/^import .*$/gm, '')
+      .replace(/^export var (\w+) = (.*);$/gm, 'exports.$1 = $2;')
+    return `var exports = {};\n${body}\nreturn exports;`
+  } finally {
+    rmSync(wasm, { force: true })
+    rmSync(raw, { force: true })
+  }
 }
 
 function assets(project) {
