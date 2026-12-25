@@ -289,8 +289,7 @@ export class DomFabric {
       const fit = props.meetOrSlice ?? 0
       element.setAttribute('preserveAspectRatio', fit === 2 ? 'none' : `${props.align ?? 'xMidYMid'} ${MEET_OR_SLICE[fit] ?? 'meet'}`)
     } else if (family.view === 'Image') {
-      const uri = props.source?.[0]?.uri
-      if (uri) next.backgroundImage = `url(${JSON.stringify(uri)})`
+      if (props.source?.[0]?.uri) next.backgroundImage = picture(props.source)
       next.backgroundSize = props.resizeMode === 'stretch' ? '100% 100%' : (props.resizeMode ?? 'cover')
     } else if (family.view === 'TextInput') {
       const input = element as HTMLInputElement
@@ -472,6 +471,11 @@ export class DomFabric {
 }
 
 const pressable = (props: Props): boolean => props.accessible === true && props.collapsable === false
+
+function picture(sources: Props[]): string {
+  const urls = sources.map(({ uri }) => `url(${JSON.stringify(uri)})`)
+  return urls.length === 1 ? urls[0] : `image-set(${urls.map((url, at) => `${url} ${sources[at].scale}x`).join(', ')})`
+}
 
 function merge(before: Props, change: Props): Props {
   const out = { ...before }

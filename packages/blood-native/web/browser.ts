@@ -3,6 +3,8 @@ import type { Writer } from '../src/wire'
 
 type Method = (args: any[], answer: Answer) => Stop | void
 
+const SCALES = [2, 3, 4]
+
 const text = (error: unknown): string => String((error as Error)?.message ?? error)
 
 const services: Record<string, Method> = {
@@ -91,6 +93,7 @@ export class Browser implements Device {
     private readonly root: HTMLElement,
     top: number,
     bottom: number,
+    private readonly pictures: string[],
   ) {
     this.insets = { top, right: 0, bottom, left: 0 }
   }
@@ -133,7 +136,10 @@ export class Browser implements Device {
   }
 
   asset(name: string): unknown {
-    return [{ uri: `assets/${name}` }]
+    const end = name.lastIndexOf('.')
+    const sharper = SCALES.map((scale) => ({ scale, file: `${name.slice(0, end)}@${scale}x${name.slice(end)}` }))
+    const found = sharper.filter(({ file }) => this.pictures.includes(file))
+    return [{ scale: 1, file: name }, ...found].map(({ scale, file }) => ({ uri: `assets/${file}`, scale }))
   }
 
   onBack(run: () => void): Subscription {

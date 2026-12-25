@@ -6,6 +6,7 @@ import { DomFabric } from './dom'
 const root = document.getElementById('app')!
 const read = (name: string): number => Number(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 const version = document.documentElement.dataset.version
+const pictures: string[] = JSON.parse(document.getElementById('pictures')!.textContent!)
 const shape = { top: read('--inset-top'), bottom: read('--inset-bottom') }
 
 ;(globalThis as any).nativeFabricUIManager = new DomFabric(root, shape)
@@ -37,7 +38,7 @@ async function start(): Promise<void> {
   document.getElementById('problem')!.hidden = true
   engine = new CompiledEngine(instance.exports as unknown as CompiledApp, 'wasm')
   if (state !== null) engine.load(state)
-  host = new Host(1, engine, new Browser(root, shape.top, shape.bottom), fail)
+  host = new Host(1, engine, new Browser(root, shape.top, shape.bottom, pictures), fail)
   host.start()
 }
 

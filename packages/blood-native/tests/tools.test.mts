@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict'
 import { spawnSync } from 'node:child_process'
 import { once } from 'node:events'
-import { cpSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import { createServer, type AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
 import { createApp } from '../tools/create.mjs'
 import { TESTED_BLOOD } from '../tools/toolchain.mjs'
-import { assetFiles, openProject, repository, syncProject } from '../tools/project.mjs'
+import { assetFiles, openProject, repository, syncProject, webAssetFiles } from '../tools/project.mjs'
 import { describeTests } from '../tools/test.mjs'
 import { exportWeb } from '../tools/web.mjs'
 
@@ -138,6 +138,20 @@ test('pictures go into the app, its icons do not', () => {
   writeFileSync(join(root, 'assets/cat.png'), '')
   writeFileSync(join(root, 'assets/cat@2x.png'), '')
   assert.deepEqual(assetFiles(openProject(root)), ['cat.png'])
+})
+
+test('sharper pictures go into the browser preview, next to the picture they belong to', async () => {
+  const root = folder()
+  cpSync(join(repository, 'template'), root, { recursive: true, filter: (path) => !/\.blood(-native)?$/.test(path) || /src[/\\].*\.blood$/.test(path) })
+  mkdirSync(join(root, 'assets/pets'))
+  for (const name of ['cat.png', 'cat@2x.png', 'pets/dog.jpg', 'pets/dog@3x.jpg', 'icon@2x.png', 'lost@2x.png']) writeFileSync(join(root, 'assets', name), name)
+  const wanted = ['cat.png', 'cat@2x.png', 'pets/dog.jpg', 'pets/dog@3x.jpg']
+  const project = openProject(root)
+  assert.deepEqual(webAssetFiles(project), wanted)
+  const out = folder()
+  await exportWeb(project, out)
+  assert.deepEqual(readdirSync(join(out, 'assets'), { recursive: true }).map((name) => String(name).replaceAll('\\', '/')).sort(), [...wanted, 'pets'].sort())
+  assert.ok(readFileSync(join(out, 'index.html'), 'utf8').includes(`id="pictures">${JSON.stringify(wanted)}</script>`))
 })
 
 test('an exported page names the sources it was made from', async () => {
