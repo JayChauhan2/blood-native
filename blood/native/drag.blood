@@ -1,0 +1,89 @@
+namespace native
+
+@derive(Copy, Eq)
+pub enum DragPhase { Start, Move, Lift, Cancel }
+
+@derive(Copy, Eq)
+pub struct Drag {
+    pub phase: DragPhase
+    pub x: f32 = 0.0
+    pub y: f32 = 0.0
+    pub speed_x: f32 = 0.0
+    pub speed_y: f32 = 0.0
+}
+
+@derive(Copy, Eq, std.Json)
+pub struct Hand {
+    pub at: f32 = 0.0
+    pub from: f32 = 0.0
+    pub speed: f32 = 0.0
+    pub held: bool = false
+}
+
+priv const DRAG_START: f32 = 8.0
+priv const DRAG_MEMORY: i64 = 100
+
+@derive(Copy)
+pub struct DragPoint { time: i64, x: f32, y: f32 }
+
+pub struct Grab {
+    id: Id = Id {}
+    finger: f32 = 0.0
+    live: bool = false
+    moving: bool = false
+    x: f32 = 0.0
+    y: f32 = 0.0
+    last_x: f32 = 0.0
+    last_y: f32 = 0.0
+    points: Vec<DragPoint> = []
+}
+
+pub fn Drag.held(d: Drag) -> bool { d.phase is .Start || d.phase is .Move }
+
+pub fn Drag.across(d: Drag, from: f32) -> Hand { Hand { at: from + d.x, from, speed: d.speed_x, held: d.held() } }
+
+pub fn Drag.down(d: Drag, from: f32) -> Hand { Hand { at: from + d.y, from, speed: d.speed_y, held: d.held() } }
+
+pub fn View.on_drag<Msg>(mut v: View<Msg>, send: |Drag| -> Msg) {
+    let i = v.parent().to_u64()
+    if v.tree.nodes[i].flags & (F_PRESS | F_DRAG) == 0 { v.set_bool(i.to_u32(), K_COLLAPSABLE, false) }
+    v.tree.nodes[i].flags |= F_DRAG
+    let id = v.tree.nodes[i].id
+    if v.probing(id, P_DRAG) { v.reply = .Some(send(v.probe.drag)) }
+}
+
+pub fn Grab.begin(mut g: Grab, id: Id, finger: f32, x: f32, y: f32, now: i64) {
+    g = Grab { id, finger, live: true, x, y }
+    g.note(x, y, now)
+}
+
+pub fn Grab.note(mut g: Grab, x: f32, y: f32, now: i64) {
+    g.last_x = x
+    g.last_y = y
+    g.forget(now)
+    g.points.push(DragPoint { time: now, x, y })
+}
+
+priv fn Grab.forget(mut g: Grab, now: i64) { g.points.retain { p => now - p.time <= DRAG_MEMORY } }
+
+pub fn Grab.starts(g: Grab, x: f32, y: f32) -> bool {
+    let across = x - g.x
+    let down = y - g.y
+    across * across + down * down >= DRAG_START * DRAG_START
+}
+
+pub fn Grab.report(mut g: Grab, phase: DragPhase, x: f32, y: f32, now: i64) -> Drag {
+    g.forget(now)
+    let speed_x: f32 = 0.0
+    let speed_y: f32 = 0.0
+    if g.points.len() > 1 {
+        let first = g.points[0]
+        let last = g.points[g.points.len() - 1]
+        let seconds = (last.time - first.time).to_f32() / 1000.0
+        if seconds > 0.0 {
+            speed_x = (last.x - first.x) / seconds
+            speed_y = (last.y - first.y) / seconds
+        }
+    }
+    Drag { phase, x: x - g.x, y: y - g.y, speed_x, speed_y }
+}

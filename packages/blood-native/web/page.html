@@ -14,7 +14,7 @@ body { display: grid; place-items: center; background: light-dark(#e9e4e4, #1410
 #phone { position: relative; width: 393px; height: 852px; border-radius: 55px; overflow: hidden; background: light-dark(#fff, #000); box-shadow: 0 0 0 11px #1b1718, 0 0 0 12px #453c3e, 0 40px 80px rgba(40, 10, 16, .3); }
 #phone::before { content: ""; position: absolute; z-index: 9; top: 11px; left: 50%; width: 126px; height: 37px; margin-left: -63px; border-radius: 19px; background: #000; }
 #phone::after { content: ""; position: absolute; z-index: 9; bottom: 8px; left: 50%; width: 139px; height: 5px; margin-left: -69.5px; border-radius: 3px; background: light-dark(#000, #fff); pointer-events: none; }
-#app { position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; }
+#app { position: absolute; inset: 0; overflow: hidden; user-select: none; -webkit-user-select: none; touch-action: pinch-zoom; }
 #app > :not(dialog) { height: 100%; }
 #problem { position: absolute; inset: 0; z-index: 8; overflow: auto; padding: 80px 20px 40px; background: #180407; color: #fff; }
 #problem pre { white-space: pre-wrap; color: #ffb3bd; font: 12px/1.6 ui-monospace, Menlo, monospace; }

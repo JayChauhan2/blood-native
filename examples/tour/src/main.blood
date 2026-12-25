@@ -24,6 +24,7 @@ pub struct State {
     count: u64 = 0
     stay: bool = false
     read: i64 = -1
+    deck: Deck = Deck {}
 }
 
 @derive(Eq)
@@ -54,9 +55,13 @@ pub enum Msg {
     Count
     Stay(bool)
     Read(i64)
+    Card(native.Drag)
+    Loose(native.Drag, f32)
+    Throw
+    Loosen(f32)
 }
 
-pub const PAGES: [str; 10] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO", "TABS", "FEED"]
+pub const PAGES: [str; 11] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO", "TABS", "FEED", "CARDS"]
 const TABS: i64 = 8
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
@@ -119,6 +124,17 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Count => { s.count = (s.count + 1) % 10 }
         .Stay(on) => { s.stay = on }
         .Read(i) => { s.read = if s.read == i { -1 } else { i } }
+        .Card(drag) => {
+            let top = s.deck.top
+            s.deck.drag(drag)
+            if s.deck.top != top { cmds.haptic(.Light) }
+        }
+        .Loose(drag, width) => { s.deck.slide(drag, width) }
+        .Throw => {
+            s.deck.throw(1.0)
+            cmds.haptic(.Light)
+        }
+        .Loosen(to) => { s.deck.loosen(to) }
     }
 }
 
@@ -148,7 +164,8 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 6 => events(s, mut v, look)
                 7 => video(s, mut v, look)
                 8 => tabs(s, mut v, look)
-                _ => feed(s, mut v, look)
+                9 => feed(s, mut v, look)
+                _ => cards(s, mut v, look)
             }
         }
         for i in 2..if s.open == TABS { 2 } else { s.depth + 1 } {

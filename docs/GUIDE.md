@@ -190,6 +190,33 @@ v.row("rating", native.Style { gap: 4.0 }) { v =>
 
 If there is a button, a field, a switch or something that scrolls inside, the views inside are read one by one, so nobody loses the button. Then put the label on a smaller view.
 
+## Drags
+
+`v.on_drag` sends a message for every move of the finger. `v.spring_held` keeps the view under the finger, and when the finger lifts, the spring goes on with its speed:
+
+```blood
+struct Tray { x: native.Hand = native.Hand {}, open: bool = false }
+
+pub fn tray(s: Tray, mut v: native.View<native.Drag>) {
+    let x = v.spring_held("x", s.x, if s.open { 200.0 } else { 0.0 }, native.SNAPPY)
+    v.col("tray", native.Style { width: 80.0, height: 80.0, background: BLOOD, move_x: x }) { v => v.on_drag { drag => drag } }
+}
+
+pub fn drag_tray(mut s: Tray, drag: native.Drag) {
+    s.x = drag.across(if s.open { 200.0 } else { 0.0 })
+    if drag.phase is .Lift { s.open = s.x.at + drag.speed_x * 0.15 > 100.0 }
+}
+```
+
+- `drag.x` and `drag.y` say how far the finger has moved since the drag began, `drag.speed_x` and `drag.speed_y` how fast it is, in points per second.
+- `drag.phase` is `.Start`, `.Move`, `.Lift` or `.Cancel`. A drag begins after 8 points, so a tap stays a tap, and a button inside the view isn't pressed by a drag. `.Cancel` means the phone took the finger away, for example to go back a screen, or that the view went away. Every drag ends with one of the two.
+- `drag.across(from)` and `drag.down(from)` make the `native.Hand` that `v.spring_held` wants. Keep it in your state. `from` is where the view rests. One that is caught on its way there stays under the finger.
+- Inside something that scrolls, the scroll view takes the finger after a few points and the drag is cancelled.
+- Every move runs `on` and `draw`.
+- A screen reader can't drag. Offer the same thing as a button too.
+
+`CARDS` in [Tour](../examples/tour/src/cards.blood) has a stack of cards to throw away and a slider.
+
 ## Fields and switches
 
 ```blood
@@ -662,11 +689,13 @@ test "adding a person" {
 | --- | --- |
 | `tap`, `press`, `release` | Touch the view at a path |
 | `press_with`, `release_with` | The same with one of several fingers, by number |
+| `drag(path, x, y, ms)` | Move a finger over a view and lift it |
+| `move_by(path, x, y, ms)`, `cancel` | A part of a drag, between `press` and `release`, and a finger the phone takes away |
 | `type_text`, `submit`, `flip`, `focus`, `blur` | Use a field or a switch |
 | `back`, `swipe_back`, `pull`, `scroll_to` | Move around |
 | `open_tab` | Tap a tab in the bar, such as `"tabs/news"` |
 | `row_height(path, height)` | Say how tall a row of a feed is, as the phone's layout would |
-| `wait(ms)`, `settle()` | Let timers and springs run |
+| `wait(ms)`, `settle()`, `frame()` | Let timers and springs run, or one frame of them |
 | `reply(module, status, body)` | Answer a call, a request or a question (`"http"`, `"storage"`, `"alert"`) |
 | `called(module, method)` | The arguments of the last call |
 | `emit(module, event, body)` | Send an event that the app listens to |

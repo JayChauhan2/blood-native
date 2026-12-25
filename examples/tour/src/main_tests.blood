@@ -98,3 +98,51 @@ test "a tab keeps its screens until you tap it twice" {
     t.back()
     assert !t.has("nav/page")
 }
+
+test "a card is thrown away or comes back" {
+    let t = opened()
+    t.tap("nav/home/page/10")
+    t.drag("nav/page/page/deck/card1", 60.0, 0.0, 600.0)
+    t.settle()
+    assert t.app.state.deck.top == 1
+    assert t.prop("nav/page/page/deck/card1", "transform") == ""
+    t.drag("nav/page/page/deck/card1", -90.0, 10.0, 80.0)
+    assert t.app.state.deck.top == 2
+    t.settle()
+    t.drag("nav/page/page/deck/card2", 200.0, 0.0, 200.0)
+    assert t.app.state.deck.top == 3
+    assert !t.has("nav/page/page/deck/card1")
+}
+
+test "a card can be thrown and the slider moved without a drag" {
+    let t = opened()
+    t.tap("nav/home/page/10")
+    t.tap("nav/page/page/deck/card1")
+    assert t.app.state.deck.top == 2
+    t.tap("nav/page/page/words/tight")
+    assert t.app.state.deck.loose > 0.3 && t.app.state.deck.loose < 0.5
+    for _ in 0..4 { t.tap("nav/page/page/words/loose") }
+    assert t.app.state.deck.loose == 1.0
+}
+
+test "a thrown card leaves a tablet too" {
+    let t = native.Test.open_in<State, Msg>(State {}, native.Env { width: 1024.0, height: 1366.0 }, draw, on)
+    t.reply("fonts", 200, "")
+    t.tap("nav/home/page/10")
+    t.drag("nav/page/page/deck/card1", -90.0, 0.0, 80.0)
+    t.settle()
+    let away: f32 = -1707.0
+    assert t.prop("nav/page/page/deck/card1", "transform").starts_with("${away.to_bits()} ")
+}
+
+test "the slider stops at its ends" {
+    let t = opened()
+    t.tap("nav/home/page/10")
+    let knob = "nav/page/page/slider/knob"
+    t.drag(knob, -60.0, 0.0, 160.0)
+    assert t.app.state.deck.loose > 0.3 && t.app.state.deck.loose < 0.5
+    t.drag(knob, -900.0, 0.0, 160.0)
+    assert t.app.state.deck.loose == 0.0
+    t.drag(knob, 900.0, 0.0, 160.0)
+    assert t.app.state.deck.loose == 1.0
+}

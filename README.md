@@ -143,7 +143,7 @@ Save a `.blood` file and the phone follows, with its state kept. In Expo Go on a
 - **Expo modules by name.** `v.call("power", "ExpoBattery", "getBatteryLevelAsync", "[]")`, without glue code. `v.call` asks once, `v.listen` hears every event.
 - **Maps, video and web pages.** `v.native` draws the native view of another library by its name, with its props and events.
 - **Links and leaving.** Your app gets the link that opened it, and hears when it goes away and comes back.
-- **Motion in Blood.** Springs run in your compiled code, frame by frame, and follow "Reduce motion".
+- **Motion in Blood.** Springs run in your compiled code, frame by frame, and follow "Reduce motion". A dragged view stays under the finger and leaves with its speed.
 - **Tests without a phone.** Tap, type, answer a request, let time pass, and read the screen.
 - **A browser preview.** `npm run web` opens the same app in a browser.
 
@@ -151,7 +151,7 @@ Save a `.blood` file and the phone follows, with its state kept. In Expo Go on a
 | --- | --- |
 | Do I need to know React Native? | No. Its layout documentation helps, because the style names are nearly the same. |
 | Can I use React components? | No. React never runs. Expo's native modules work. |
-| Which apps should I read first? | [`counter`](examples/counter) is 34 lines and [`news`](examples/news) is 160. [`tour`](examples/tour) shows one feature per page in 522, and [`pint`](examples/pint) is a whole app in 501. |
+| Which apps should I read first? | [`counter`](examples/counter) is 34 lines and [`news`](examples/news) is 160. [`tour`](examples/tour) shows one feature per page in 626, and [`pint`](examples/pint) is a whole app in 501. |
 | Can my coding agent write this? | Every new app has an [`AGENTS.md`](template/AGENTS.md) that explains Blood and this library. |
 | Do I need a Mac? | For iOS builds, yes. |
 
@@ -226,7 +226,7 @@ In this repository, `npm test` runs all tests and `npm run check` checks the typ
 - **It is an early alpha,** made on 24 December 2026. Names can change. Blood itself is pre-alpha and says so.
 - **It was tried on a simulator and an emulator,** not on a real phone yet.
 - **Compiled code on Android needs a 64-bit ARM phone.** Others run the slower JavaScript copy. Android 9 and iOS 17 are the oldest versions.
-- **There are no drag gestures yet.** [Someone is working on them](https://github.com/erkamyaman/blood-native/issues/11).
+- **A drag doesn't work inside something that scrolls.** The scroll view takes the finger after a few points.
 - **Updates over the air** were tried by swapping the bundle by hand, not with EAS Update.
 
 ## Security and privacy

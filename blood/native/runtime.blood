@@ -55,6 +55,8 @@ pub struct Runtime<S, Msg> {
     pub out: Wire = Wire {}
     env: Env = Env {}
     press: Press = Press {}
+    grab: Grab = Grab {}
+    parting: Option<Msg> = .None
     release: u32 = 0
     timers: Vec<Timer<Msg>> = []
     asks: Vec<Ask<Msg>> = []
@@ -180,6 +182,10 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
     }
     if !r.sizes.is_empty() { r.learn() }
     if r.dirty && r.started { r.render(draw) }
+    if r.grab.live && !r.can_drag() {
+        r.let_go(on)
+        if r.dirty { r.render(draw) }
+    }
 }
 
 priv fn Runtime.start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
@@ -328,12 +334,16 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
     if e.name == E_TOUCH_START {
         r.touch_start(e)
     } else if e.name == E_TOUCH_MOVE {
+        r.drag_move(e, draw, on)
         r.touch_move(e)
     } else if e.name == E_TOUCH_END {
+        r.drag_end(e, draw, on)
         r.touch_end(e, on)
     } else if e.name == E_TOUCH_CANCEL {
+        r.drag_cancel(draw, on)
         r.touch_cancel()
     } else if e.name == E_SCROLL_BEGIN_DRAG {
+        r.drag_cancel(draw, on)
         r.touch_cancel()
         r.dragged(e.slot)
     } else if e.name == E_SCROLL {
@@ -360,8 +370,9 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
 }
 
 priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
-    if r.press.live { return }
+    if r.press.live || r.grab.live { return }
     let at = r.view.tree.find_slot(e.slot)
+    r.drag_start(at, e)
     while at != NONE && r.view.tree.nodes[at.to_u64()].flags & F_PRESS == 0 { at = r.view.tree.nodes[at.to_u64()].parent }
     if at == NONE { return }
     let i = at.to_u64()
@@ -378,6 +389,96 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
     r.out.word(slot)
     if r.view.tree.nodes[i].long_press != NONE { r.press.long = r.set_timer(LONG_PRESS) }
     if scrolls { r.press.show = r.set_timer(HOLD_DELAY) } else { r.hold(id) }
+}
+
+priv fn Runtime.drag_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, touched: u32, e: Native) {
+    let at = touched
+    while at != NONE && r.view.tree.nodes[at.to_u64()].flags & F_DRAG == 0 { at = r.view.tree.nodes[at.to_u64()].parent }
+    if at != NONE { r.grab.begin(r.view.tree.nodes[at.to_u64()].id, e.n[1], e.n[2], e.n[3], r.now) }
+}
+
+priv fn Runtime.drag_move<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    e: Native,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    if !r.grab.live || e.n[1] != r.grab.finger { return }
+    let x = e.n[2]
+    let y = e.n[3]
+    r.grab.note(x, y, r.now)
+    if r.grab.moving {
+        r.drag(.Move, x, y, draw, on)
+    } else if r.grab.starts(x, y) {
+        r.touch_cancel()
+        r.grab.moving = true
+        r.grab.x = x
+        r.grab.y = y
+        r.parting = r.ask_drag(Drag { phase: .Cancel }, draw)
+        r.drag(.Start, x, y, draw, on)
+    }
+}
+
+priv fn Runtime.drag_end<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    e: Native,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    if !r.grab.live { return }
+    let mine = e.n[1] == r.grab.finger
+    if !mine && e.n[0] > 0.0 { return }
+    if r.grab.moving {
+        let x = if mine { e.n[2] } else { r.grab.last_x }
+        let y = if mine { e.n[3] } else { r.grab.last_y }
+        if mine { r.grab.note(x, y, r.now) }
+        r.drag(.Lift, x, y, draw, on)
+    }
+    r.grab = Grab {}
+    r.parting = .None
+}
+
+priv fn Runtime.drag_cancel<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    if r.grab.live && r.grab.moving {
+        let x = r.grab.last_x
+        let y = r.grab.last_y
+        r.drag(.Cancel, x, y, draw, on)
+    }
+    r.grab = Grab {}
+    r.parting = .None
+}
+
+priv fn Runtime.drag<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    phase: DragPhase,
+    x: f32,
+    y: f32,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    let drag = r.grab.report(phase, x, y, r.now)
+    if move r.ask_drag(drag, draw) is .Some(msg) { r.dispatch(move msg, on) }
+}
+
+priv fn Runtime.ask_drag<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, drag: Drag, draw: fn(S, mut View<Msg>) -> ()) -> Option<Msg> {
+    let at = r.view.tree.find(r.grab.id)
+    if at == NONE { return .None }
+    r.probe_view(Probe { id: r.grab.id, kind: P_DRAG, trail: r.trail(at), drag }, draw)
+}
+
+priv fn Runtime.can_drag<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>) -> bool {
+    let at = r.view.tree.find(r.grab.id)
+    at != NONE && r.view.tree.nodes[at.to_u64()].flags & F_DRAG != 0
+}
+
+pub fn Runtime.let_go<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
+    r.grab = Grab {}
+    let parting = std.mem.replace(mut r.parting, .None)
+    if move parting is .Some(msg) { r.dispatch(move msg, on) }
 }
 
 priv fn Runtime.touch_move<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
@@ -758,6 +859,10 @@ fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     draw: fn(S, mut View<Msg>) -> (),
     on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
 ) {
+    if move r.probe_view(move probe, draw) is .Some(msg) { r.dispatch(move msg, on) }
+}
+
+priv fn Runtime.probe_view<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move probe: Probe, draw: fn(S, mut View<Msg>) -> ()) -> Option<Msg> {
     r.lend()
     r.spare.probe = move probe
     r.spare.start(r.env)
@@ -770,7 +875,7 @@ fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     r.view.inputs = std.mem.take(mut r.spare.inputs)
     r.view.names = std.mem.take(mut r.spare.names)
     r.view.tab_bars = std.mem.take(mut r.spare.tab_bars)
-    if move reply is .Some(msg) { r.dispatch(move msg, on) }
+    reply
 }
 
 priv fn Runtime.lend<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
