@@ -174,6 +174,8 @@ export class DomFabric {
     if (family.shown === node) return family.element!
     const element = (family.element ??= this.make(node))
     owner.set(element, node)
+    const row = node.props.maintainVisibleContentPosition ? firstRow(element) : undefined
+    const from = row ? below(element, row) : 0
     if (family.shown?.props !== node.props) this.paint(node, element)
     if (family.view === 'RawText') element.textContent = node.props.text ?? ''
     else if (family.view === 'RNSScreen') this.screen(node, element as HTMLElement)
@@ -181,6 +183,8 @@ export class DomFabric {
     else this.arrange(family.inner ?? element, node.children.map((child) => this.show(child)), family.view)
     if (family.view === 'RNSTabsHostIOS') this.tabs(node, element as HTMLElement)
     if (family.view === 'RNSScreenStack') node.children.forEach((child, at) => ((child.family.element as HTMLElement).inert = at < node.children.length - 1))
+    const moved = row?.isConnected ? below(element, row) - from : 0
+    if (moved) element.scrollTop += moved
     family.shown = node
     return element
   }
@@ -521,6 +525,11 @@ export class DomFabric {
     }
   }
 }
+
+const below = (scroll: Element, row: Element): number => row.getBoundingClientRect().top - scroll.getBoundingClientRect().top
+
+const firstRow = (scroll: Element): Element | undefined =>
+  [...(scroll.lastElementChild?.children ?? [])].find((row) => row.getBoundingClientRect().bottom > scroll.getBoundingClientRect().top)
 
 const pressable = (props: Props): boolean => props.accessible === true && props.collapsable === false
 

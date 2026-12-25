@@ -195,6 +195,7 @@ priv fn View.rewind<Msg>(mut v: View<Msg>, bar: Id) {
     for i in 0..v.scrolls.len() {
         if v.scrolls[i].y == 0.0 || !v.tree.inside(v.tree.find(v.scrolls[i].id), bar) { continue }
         v.scrolls[i].y = 0.0
+        v.scrolls[i].forget()
         v.moving = true
     }
 }

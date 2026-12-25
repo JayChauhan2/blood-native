@@ -20,6 +20,7 @@ export class FakeFabric {
   handler: Handler | null = null
   roots = new Map<number, FakeNode[]>()
   animation: object | null = null
+  height: (node: FakeNode) => number = () => 852
 
   createNode(tag: number, view: string, rootTag: number, props: Props, handle: object): FakeNode {
     this.calls.createNode++
@@ -79,8 +80,8 @@ export class FakeFabric {
     this.commands.push({ tag: node.tag, name, args })
   }
 
-  getBoundingClientRect() {
-    return [0, 0, 393, 852]
+  getBoundingClientRect(node: FakeNode) {
+    return [0, 0, 393, this.height(node)]
   }
 
   configureNextLayoutAnimation(config: object, done: () => void) {

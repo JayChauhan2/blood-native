@@ -43,6 +43,11 @@ pub struct Scroll {
     foot: f32 = 0.0
     page: bool = false
     over: bool = true
+    top: f32 = 0.0
+    tail: f32 = 0.0
+    whole: f32 = 0.0
+    jump: Jump = Jump {}
+    heights: Heights = Heights {}
 }
 
 pub struct Task {
@@ -98,6 +103,7 @@ pub struct View<Msg> {
     tab_bars: Vec<TabBar> = []
     head: f32 = UNSET
     phone: Env = Env {}
+    goals: Vec<Goal> = []
     now: i64 = 0
     offset: i64 = 0
 }

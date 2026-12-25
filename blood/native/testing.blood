@@ -188,6 +188,7 @@ pub struct Test<S, Msg> {
     screen: Mirror
     typed: u32 = 0
     fingers: Vec<u32> = []
+    rows: Vec<(Id, f32)> = []
     pub now: i64 = 1_767_258_000_000
 }
 
@@ -229,6 +230,7 @@ pub fn Env.write(e: Env, mut w: Wire) {
 
 pub fn Test.feed<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, input: Wire) {
     t.step(input)
+    t.measure_rows()
     let same = t.same_key()
     if same.len() > 0 { let _ = dbg(same.clone()) }
     assert same == ""
@@ -426,13 +428,66 @@ pub fn Test.back<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, 
     t.feed(w)
 }
 
-pub fn Test.scroll_to<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, y: f32) { t.scroll_in(path, y, 2000.0) }
+pub fn Test.scroll_to<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, y: f32) {
+    let i = t.app.view.scroll_at(Id.of(path))
+    if i == t.app.view.scrolls.len() || t.app.view.scrolls[i].count == 0 {
+        t.scroll_in(path, y, 2000.0)
+        return
+    }
+    let slid = t.app.view.scrolls[i].heights.slid
+    t.scroll_in(path, y - slid, t.app.view.scrolls[i].whole - slid)
+}
 
 pub fn Test.scroll_in<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, y: f32, long: f32) {
     let slot = t.slot(path)
     assert slot != NONE
     let env = t.app.env
-    t.numbers(slot, E_SCROLL, [0.0, y, env.width, env.height, long])
+    let content = t.app.view.tree.find(Id.of("$path/~content"))
+    let margin = if content == NONE { UNSET } else { t.app.view.tree.nodes[content.to_u64()].style.margin_right }
+    t.numbers(slot, E_SCROLL, [0.0, y, env.width, env.height, long, env.width - (if margin == UNSET { 0.0 } else { margin })])
+}
+
+pub fn Test.row_height<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, height: f32) {
+    let id = Id.of(path)
+    t.rows.retain { r => r.0 != id }
+    t.rows.push((id, height))
+    let slot = t.slot(path)
+    if slot == NONE { return }
+    let w = Wire {}
+    w.rect(slot, t.app.env.width, height)
+    t.feed(w)
+}
+
+priv fn Wire.rect(mut w: Wire, slot: u32, width: f32, height: f32) {
+    w.word(EV_RECT)
+    w.word(slot)
+    w.num(0.0)
+    w.num(0.0)
+    w.num(width)
+    w.num(height)
+}
+
+priv fn Test.measure_rows<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) {
+    let turns: u32 = 0
+    while turns < 1000 {
+        turns += 1
+        let w = Wire {}
+        for slot in std.mem.take(mut t.screen.measures) {
+            let at = t.app.view.tree.find_slot(slot)
+            if at != NONE && t.app.view.tree.nodes[at.to_u64()].row != NONE { w.rect(slot, t.app.env.width, t.height_of(at.to_u64())) }
+        }
+        if w.words.is_empty() { return }
+        t.step(w)
+    }
+}
+
+priv fn Test.height_of<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Msg>, node: u64) -> f32 {
+    for r in t.rows {
+        if r.0 == t.app.view.tree.nodes[node].id { return r.1 }
+    }
+    let list = t.app.view.tree.nodes[t.app.view.tree.nodes[node].parent.to_u64()].parent
+    let i = t.app.view.scroll_at(t.app.view.tree.nodes[list.to_u64()].id)
+    t.app.view.scrolls[i].heights.rows.height(t.app.view.tree.nodes[node].row.to_u64()).to_f32()
 }
 
 pub fn Test.bar_height<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, height: f32) {

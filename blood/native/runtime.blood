@@ -30,6 +30,7 @@ pub struct Press {
     top: f32 = 0.0
     right: f32 = 0.0
     bottom: f32 = 0.0
+    slot: u32 = NONE
 }
 
 pub struct Timer<Msg> { token: u32, msg: Msg }
@@ -75,6 +76,9 @@ pub struct Runtime<S, Msg> {
     loaded: bool = false
     listening: u32 = 0
     dirty: bool = false
+    sizes: Vec<Size> = []
+    again: bool = false
+    rounds: u32 = 0
     framing: bool = false
     started: bool = false
 }
@@ -129,6 +133,7 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
         } else if kind == EV_ENV {
             r.env = Env.read(mut src, input)
             r.bar = .None
+            r.again = true
             r.dirty = true
         } else if kind == EV_NATIVE {
             let e = read_native(mut src, input)
@@ -142,11 +147,13 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
             r.view.advance_springs(dt / 1000.0)
             r.dirty = true
         } else if kind == EV_RECT {
-            let _ = src.word(input)
+            let slot = src.word(input)
             let x = src.num(input)
             let y = src.num(input)
             let w = src.num(input)
             let h = src.num(input)
+            r.sizes.push(Size { slot, height: h })
+            if slot != r.press.slot { continue }
             r.press.left = x
             r.press.top = y
             r.press.right = x + w
@@ -171,6 +178,7 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
             break
         }
     }
+    if !r.sizes.is_empty() { r.learn() }
     if r.dirty && r.started { r.render(draw) }
 }
 
@@ -198,7 +206,7 @@ priv fn Runtime.listen_new<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     if fresh == 0 { return }
     r.listening |= fresh
     if fresh & N_SCROLL != 0 {
-        r.listen(E_SCROLL, "contentOffset.x contentOffset.y layoutMeasurement.width layoutMeasurement.height contentSize.height")
+        r.listen(E_SCROLL, "contentOffset.x contentOffset.y layoutMeasurement.width layoutMeasurement.height contentSize.height contentSize.width")
         r.listen(E_SCROLL_BEGIN_DRAG, "")
     }
     if fresh & (N_FIELD | N_SWITCH) != 0 && r.listening & (N_FIELD | N_SWITCH) == fresh & (N_FIELD | N_SWITCH) {
@@ -323,8 +331,11 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.touch_move(e)
     } else if e.name == E_TOUCH_END {
         r.touch_end(e, on)
-    } else if e.name == E_TOUCH_CANCEL || e.name == E_SCROLL_BEGIN_DRAG {
+    } else if e.name == E_TOUCH_CANCEL {
         r.touch_cancel()
+    } else if e.name == E_SCROLL_BEGIN_DRAG {
+        r.touch_cancel()
+        r.dragged(e.slot)
     } else if e.name == E_SCROLL {
         r.scrolled(e)
     } else if e.name == E_CHANGE {
@@ -339,6 +350,7 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.tab_moved(e, on)
     } else if e.name == E_LAYOUT {
         r.tab_room(e)
+        r.resized(e)
     } else if e.name == E_REFRESH {
         r.pulls.push(e.slot)
         r.signal(e, on)
@@ -360,9 +372,10 @@ priv fn Runtime.touch_start<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
         up = r.view.tree.nodes[up.to_u64()].parent
     }
     let id = r.view.tree.nodes[i].id
-    r.press = Press { id, finger: e.n[1], live: true, inside: true }
+    let slot = r.view.tree.nodes[i].slot
+    r.press = Press { id, finger: e.n[1], live: true, inside: true, slot }
     r.out.word(OP_MEASURE)
-    r.out.word(r.view.tree.nodes[i].slot)
+    r.out.word(slot)
     if r.view.tree.nodes[i].long_press != NONE { r.press.long = r.set_timer(LONG_PRESS) }
     if scrolls { r.press.show = r.set_timer(HOLD_DELAY) } else { r.hold(id) }
 }
@@ -422,7 +435,7 @@ priv fn Runtime.scrolled<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: 
     for i in 0..r.view.scrolls.len() {
         if r.view.scrolls[i].id == id {
             r.view.scrolls[i].x = e.n[0]
-            r.view.scrolls[i].y = e.n[1]
+            r.view.scrolls[i].y = e.n[1] + r.view.scrolls[i].late(e.n[4], e.n[5] - e.n[2])
             if e.n[3] > 0.0 {
                 r.view.scrolls[i].width = e.n[2]
                 r.view.scrolls[i].height = e.n[3]
@@ -431,10 +444,19 @@ priv fn Runtime.scrolled<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: 
             let over = e.n[1] < 0.0
             if r.view.scrolls[i].page && over != r.view.scrolls[i].over { r.dirty = true }
             r.view.scrolls[i].over = over
-            if r.view.scrolls[i].stale() { r.dirty = true }
+            if r.view.scrolls[i].moved() { r.dirty = true }
             return
         }
     }
+}
+
+priv fn Runtime.dragged<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, slot: u32) {
+    let at = r.view.tree.find_slot(slot)
+    if at == NONE { return }
+    let i = r.view.scroll_at(r.view.tree.nodes[at.to_u64()].id)
+    if i == r.view.scrolls.len() || !r.view.scrolls[i].jump.on { return }
+    r.view.scrolls[i].jump.on = false
+    r.dirty = true
 }
 
 priv fn Runtime.bar_height<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
@@ -480,7 +502,7 @@ priv fn Runtime.bar_over<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runt
     BarHeight {}
 }
 
-priv fn Runtime.landing<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, id: Id, y: f32) -> f32 {
+fn Runtime.landing<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, id: Id, y: f32) -> f32 {
     let bar = r.bar_over(id)
     if y > 0.0 || bar.tall == bar.now { return y - bar.now }
     if r.end_of(id) <= 0.0 - bar.now { 0.0 - bar.now - 0.5 } else { 0.0 - bar.tall }
@@ -505,7 +527,7 @@ priv fn Runtime.settle_page<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
             let fits = end <= 0.0 - bar.tall
             let rest = if fits { 0.0 - bar.tall } else { end }
             if r.view.scrolls[page].long > 0.0 && r.view.scrolls[page].y > rest + 1.0 {
-                r.pending.push(.ScrollTo { id, x: 0.0, y: if fits { 0.0 } else { end + bar.now }, animated: true })
+                r.pending.push(.ScrollTo { id, x: 0.0, y: if fits { 0.0 } else { end + bar.now }, animated: true, row: 0 })
                 r.dirty = true
             }
             return
@@ -516,9 +538,10 @@ priv fn Runtime.settle_page<S: std.Storable, Msg: std.Clone + std.Storable>(mut 
 
 priv fn Runtime.aim<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
     for i in 0..r.pending.len() {
-        if r.pending[i] is .ScrollTo { id, y, .. } {
+        if r.pending[i] is .ScrollTo { id, y, row, .. } {
+            r.spare.goals.push(Goal { id, row, y })
             let page = r.page_of(id)
-            if page < r.view.scrolls.len() && r.landing(id, y) < 0.0 { r.view.scrolls[page].over = true }
+            if page < r.view.scrolls.len() && row == 0 && r.landing(id, y) < 0.0 { r.view.scrolls[page].over = true }
         }
     }
 }
@@ -806,6 +829,7 @@ priv fn Runtime.render<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Ru
     r.spare.start(r.env)
     draw(r.state, mut r.spare)
     r.spare.finish()
+    r.spare.goals.clear()
     r.listen_new(r.spare.needs)
     r.send_names()
     r.before_commit()
@@ -819,7 +843,8 @@ priv fn Runtime.render<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Ru
     if r.listening & N_FIELD != 0 { r.sync_inputs() }
     if !r.flips.is_empty() { r.sync_switches() }
     if !r.pulls.is_empty() { r.sync_pulls() }
-    r.after_commit()
+    let asked = r.measure_rows()
+    r.after_commit(asked)
     r.sync_bar()
     let back = r.view.back_msg() != NONE
     if back != r.back {
@@ -884,16 +909,13 @@ priv fn Runtime.before_commit<S: std.Storable, Msg: std.Clone + std.Storable>(mu
     }
 }
 
-priv fn Runtime.after_commit<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
+priv fn Runtime.after_commit<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, asked: bool) {
     let list = std.mem.take(mut r.pending)
     for c in move list {
         match move c {
             .Focus { id } => r.command(id, C_FOCUS, "[]")
             .Blur => r.command(r.view.focus, C_BLUR, "[]")
-            .ScrollTo { id, x, y, animated } => {
-                let to = r.landing(id, y)
-                r.command(id, C_SCROLL_TO, "[$x,$to,$animated]")
-            }
+            .ScrollTo { id, x, y, animated, row } => r.scroll(Goal { id, row, y }, x, animated, asked)
             .Call { module, method, args } => {
                 r.out.word(OP_CALL)
                 r.out.word(0)

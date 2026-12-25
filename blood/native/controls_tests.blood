@@ -257,6 +257,71 @@ test "a scroll keeps the size of the phone" {
     assert rows_drawn(t) == 23
 }
 
+@derive(Eq)
+enum LongMsg { Down(f32), Row(u64) }
+
+struct Long { count: u64 = 10_000 }
+
+priv fn draw_jumps(s: Long, mut v: View<LongMsg>) {
+    v.list("rows", s.count, 50.0, Style { padding_top: 100.0 }) { v, i => v.text("t", "$i", Style {}) }
+    v.button("far", "Far", .Down(250_000.0), Style {})
+    v.button("near", "Near", .Down(1000.0), Style {})
+    v.button("last", "Last", .Row(19_999), Style {})
+}
+
+priv fn on_jumps(mut s: Long, move msg: LongMsg, mut cmds: Cmds<LongMsg>) {
+    match move msg {
+        .Down(y) => { cmds.scroll_to("rows", y) }
+        .Row(row) => {
+            s.count = row + 1
+            cmds.scroll_to_row("rows", row)
+        }
+    }
+}
+
+test "a far jump draws its rows before the phone scrolls" {
+    for platform in [Platform.Ios, .Android] {
+        let t = Test.open_in<Long, LongMsg>(Long {}, Env { platform }, draw_jumps, on_jumps)
+        t.tap("far")
+        assert t.has("rows/0") && !t.has("rows/2500")
+        for i in 4980..5016 { assert t.has("rows/$i") }
+        assert t.screen.commands.len() == 2
+        assert t.screen.commands[0].ends_with("scrollTo [0.0,249148.0,false]")
+        assert t.screen.commands[1].ends_with("scrollTo [0.0,250000.0,true]")
+        let commits = t.screen.commits
+        t.scroll_to("rows", 249_148.0)
+        t.scroll_to("rows", 249_700.0)
+        assert t.screen.commits == commits
+        t.scroll_to("rows", 250_000.0)
+        assert !t.has("rows/0") && t.has("rows/4998")
+        t.tap("last")
+        assert t.has("rows/19999")
+        assert t.screen.commands.len() == if platform is .Android { 2 } else { 4 }
+        t.settle()
+        assert t.screen.commands[2].ends_with("scrollTo [0.0,998396.0,false]")
+        assert t.screen.commands[3].ends_with("scrollTo [0.0,999950.0,true]")
+    }
+}
+
+test "a short jump is one command and draws the rows on the way" {
+    let t = Test.open<Long, LongMsg>(Long {}, draw_jumps, on_jumps)
+    t.tap("near")
+    assert t.screen.commands.len() == 1
+    assert t.screen.commands[0].ends_with("scrollTo [0.0,1000.0,true]")
+    for i in 0..36 { assert t.has("rows/$i") }
+}
+
+test "a jump that is left halfway draws the rows on the screen" {
+    let t = Test.open<Long, LongMsg>(Long {}, draw_jumps, on_jumps)
+    t.tap("far")
+    t.scroll_to("rows", 100_000.0)
+    assert t.has("rows/2000") && !t.has("rows/5000")
+    t.tap("far")
+    t.scroll_to("rows", 249_200.0)
+    t.tap("near")
+    assert t.has("rows/4990") && t.has("rows/20")
+}
+
 test "back works from a swipe, the header and the hardware button" {
     let t = Test.open<Form, FormMsg>(Form { open: 7 }, draw_form, on_form)
     assert t.screen.back

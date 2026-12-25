@@ -1,0 +1,16 @@
+namespace app
+
+test "a text is as high as it needs and the far one exists before the jump" {
+    let t = opened()
+    t.tap("nav/home/page/9")
+    let rows = "nav/page/page/rows"
+    t.row_height("$rows/0", 46.0)
+    t.row_height("$rows/1", 46.0)
+    assert t.has("$rows/7/row") && !t.has("$rows/20/row")
+    t.tap("$rows/1")
+    assert t.prop("$rows/1/row/fact", "fontSize") == "30.0"
+    t.row_height("$rows/4990", 400.0)
+    t.tap("nav/page/page/head/far")
+    assert t.has("$rows/4999/row")
+    assert t.screen.commands[1].ends_with("scrollTo [0.0,739984.0,true]")
+}

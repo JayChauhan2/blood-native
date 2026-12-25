@@ -256,7 +256,29 @@ v.refresh("pull", s.busy, BLOOD, .Refresh) { v =>
 }
 ```
 
-A row's path has its number in it: `pull/people/3/person`. For a sideways strip use `v.strip`, and `v.scroll_with` takes `ScrollOptions` for paging, snapping and hidden bars:
+A row's path has its number in it: `pull/people/3/person`.
+
+In a chat or a feed every row has its own height. `v.feed` is the list for that. A row is as tall as what you draw in it, and you give a guess for each one:
+
+```blood
+v.feed("posts", s.people.len(), { i => 90.0 }, native.Style { gap: 12.0, padding: 20.0 }) { v, i =>
+    v.col("post", native.Style { padding: 16.0, radius: 14.0, background: CARD }) { v =>
+        v.text("text", s.people[i], native.Style { font_size: 17.0 })
+    }
+}
+```
+
+The guess only counts until the row is drawn for the first time. Then the library measures it and keeps the height. If a row above the screen turns out taller or shorter, what you see stays where it is. A good guess makes the scroll bar and `cmds.scroll_to` more exact. If you know the heights, return them, and nothing is corrected.
+
+Heights are kept by row number. When you add a row at the top, every number moves on by one. The rows on the screen are measured again at once, the others when they are drawn.
+
+`cmds.scroll_to_row` goes to a row of a list or a feed by its number, and the first one is 0. A far jump goes close to the row at once and animates only the last screen:
+
+```blood
+cmds.scroll_to_row("nav/home/posts", 120)
+```
+
+For a sideways strip use `v.strip`, and `v.scroll_with` takes `ScrollOptions` for paging, snapping and hidden bars:
 
 ```blood
 v.strip("days", native.Style { gap: 8.0, padding_x: 20.0 }, native.ScrollOptions { bars: false, snap: 128.0 }) { v =>
@@ -642,6 +664,7 @@ test "adding a person" {
 | `type_text`, `submit`, `flip`, `focus`, `blur` | Use a field or a switch |
 | `back`, `swipe_back`, `pull`, `scroll_to` | Move around |
 | `open_tab` | Tap a tab in the bar, such as `"tabs/news"` |
+| `row_height(path, height)` | Say how tall a row of a feed is, as the phone's layout would |
 | `wait(ms)`, `settle()` | Let timers and springs run |
 | `reply(module, status, body)` | Answer a call, a request or a question (`"http"`, `"storage"`, `"alert"`) |
 | `called(module, method)` | The arguments of the last call |

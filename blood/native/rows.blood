@@ -1,0 +1,56 @@
+namespace native
+
+pub struct Rows {
+    sums: Vec<f64> = []
+    gap: f64 = 0.0
+}
+
+fn Rows.push(mut r: Rows, height: f64) {
+    let at = r.sums.len() + 1
+    let sum = height
+    let back: u64 = 1
+    while at & back == 0 {
+        sum += r.sums[at - back - 1]
+        back *= 2
+    }
+    r.sums.push(sum)
+}
+
+fn Rows.place(r: Rows, row: u64) -> f64 {
+    let sum = row.to_f64() * r.gap
+    let at = row
+    while at > 0 {
+        sum += r.sums[at - 1]
+        at &= at - 1
+    }
+    sum
+}
+
+fn Rows.height(r: Rows, row: u64) -> f64 { r.place(row + 1) - r.place(row) - r.gap }
+
+fn Rows.grow(mut r: Rows, row: u64, by: f64) {
+    let at = row + 1
+    while at <= r.sums.len() {
+        r.sums[at - 1] += by
+        at = at * 2 - (at & (at - 1))
+    }
+}
+
+fn Rows.find(r: Rows, y: f64) -> u64 {
+    let step: u64 = 1
+    while step < r.sums.len() { step *= 2 }
+    let row: u64 = 0
+    let left = y
+    while step > 0 {
+        let next = row + step
+        if next <= r.sums.len() {
+            let tall = r.sums[next - 1] + step.to_f64() * r.gap
+            if tall <= left {
+                left -= tall
+                row = next
+            }
+        }
+        step /= 2
+    }
+    row
+}

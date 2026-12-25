@@ -2,7 +2,7 @@ namespace app
 
 const ROWS: u64 = 10_000
 pub const ROW: f32 = 58.0
-const HEAD: f32 = 162.0
+pub const HEAD: f32 = 162.0
 
 pub fn lists(mut v: native.View<Msg>, look: Look) {
     let bottom = v.env.bottom + 16.0
@@ -16,10 +16,14 @@ pub fn lists(mut v: native.View<Msg>, look: Look) {
                 v.space("bar", native.Style { width: 24.0 + tone * 220.0, height: 24.0, radius: 12.0, background: look.deep.mix(look.blood, tone) })
             }
         }
-        v.col("head", native.Style { position: .Absolute, left: 0.0, right: 0.0, top: 0.0, height: HEAD, padding_x: 24.0, padding_top: 4.0, background: look.paper }) { v =>
-            heading(mut v, look, "LISTS", "10,000 rows. $drawn of them exist right now.")
-            v.button("far", "ROW 5000", .Far, native.Style { position: .Absolute, right: 24.0, top: 52.0, font: look.anton, font_size: 25.0, line_height: 34.0, color: look.blood })
-        }
+        head(mut v, look, "LISTS", "10,000 rows. $drawn of them exist right now.")
+    }
+}
+
+pub fn head(mut v: native.View<Msg>, look: Look, words: str, note: str) {
+    v.col("head", native.Style { position: .Absolute, left: 0.0, right: 0.0, top: 0.0, height: HEAD, padding_x: 24.0, padding_top: 4.0, background: look.paper }) { v =>
+        heading(mut v, look, words, note)
+        v.button("far", "ROW 5000", .Far, native.Style { position: .Absolute, right: 24.0, top: 52.0, font: look.anton, font_size: 25.0, line_height: 34.0, color: look.blood })
     }
 }
 

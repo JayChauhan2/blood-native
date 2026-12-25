@@ -1,0 +1,41 @@
+namespace app
+
+@derive(Eq, std.Json)
+pub struct State {
+    even: bool = false
+    count: u64 = 20
+}
+
+@derive(Eq)
+pub enum Msg { Even, Load, Send, Go(u64) }
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Even => { s.even = true }
+        .Load => {
+            s.count = 10_000
+            cmds.scroll_to_row("chat", 9999)
+        }
+        .Send => {
+            s.count += 1
+            cmds.scroll_to_row("chat", s.count - 1)
+        }
+        .Go(row) => { cmds.scroll_to_row("chat", row) }
+    }
+}
+
+pub fn draw(s: State, mut v: native.View<Msg>) {
+    let look = native.Style { flex: 1.0, padding: 16.0 }
+    if s.even {
+        v.list("chat", s.count, 90.0, look) { v, i => v.text("text", "$i", native.Style {}) }
+    } else {
+        v.feed("chat", s.count, { _ => 90.0 }, native.Style { gap: 8.0, ..look }) { v, i => v.text("text", "$i", native.Style {}) }
+    }
+    v.button("even", "Even", .Even, native.Style {})
+    v.button("load", "Load", .Load, native.Style {})
+    v.button("send", "Send", .Send, native.Style {})
+    v.button("first", "First", .Go(0), native.Style {})
+    v.button("near", "Near", .Go(200), native.Style {})
+    v.button("middle", "Middle", .Go(5000), native.Style {})
+    v.button("last", "Last", .Go(9999), native.Style {})
+}

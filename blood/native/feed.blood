@@ -1,0 +1,253 @@
+namespace native
+
+priv const THIN: f32 = 8.0
+priv const REMEMBERED: u64 = 8
+
+pub struct Heights {
+    rows: Rows = Rows {}
+    width: f32 = 0.0
+    border: f32 = 0.0
+    whole: f32 = 0.0
+    slid: f32 = 0.0
+    shown: f32 = 0.0
+    anchor: bool = false
+    anchored: bool = false
+    slides: Vec<Slide> = []
+}
+
+@derive(Copy)
+pub struct Slide { whole: f32, by: f32 }
+
+@derive(Copy)
+pub struct Size { slot: u32, height: f32 }
+
+pub fn View.feed<Msg>(mut v: View<Msg>, key: str, count: u64, guess: |u64| -> f32, s: Style, body: |mut View<Msg>, u64| -> ()) {
+    let id = v.id(key)
+    let s = v.between_bars(s)
+    let list = v.open_scroll(key, s, ScrollOptions {}, false)
+    defer v.close()
+    v.needs |= N_LAYOUT
+    v.set_bool(list, K_ON_LAYOUT, true)
+    let i = v.known_scroll(id)
+    if i == v.scrolls.len() { return }
+    if v.probe.kind == P_NONE { v.place_rows(i, count, guess, s) }
+    let anchor = v.scrolls[i].heights.anchor
+    if anchor { v.set_json(list, K_MAINTAIN_VISIBLE_CONTENT_POSITION, "{\"minIndexForVisible\":0}") }
+    let (near, far) = v.scrolls[i].drawn(count)
+    let padding_top = std.f32.max(s.above() + v.scrolls[i].place(near.0) - v.scrolls[i].heights.slid, 0.0)
+    let hop = v.scrolls[i].place(far.0) - v.scrolls[i].place(near.1)
+    let padding_bottom = s.below() + v.scrolls[i].place(count) - v.scrolls[i].place(far.1) + v.scrolls[i].jump.room
+    v.open_rows(Style { padding_top, padding_bottom, ..s }, anchor && v.env.platform is .Android)
+    defer v.close()
+    for (first, last, margin_top) in [(near.0, near.1, UNSET), (far.0, far.1, hop)] {
+        for row in first..last {
+            let cell = v.begin("$row", V_VIEW, Style { margin_top: if row == first { margin_top } else { UNSET } })
+            v.set_bool(cell, K_COLLAPSABLE, false)
+            v.tree.nodes[cell.to_u64()].row = row.to_u32()
+            if !v.skips() { body(mut v, row) }
+            v.close()
+        }
+    }
+}
+
+priv fn View.open_rows<Msg>(mut v: View<Msg>, s: Style, wider: bool) {
+    if !wider {
+        let _ = v.open_content(s, false)
+        return
+    }
+    let i = v.open_content(Style { padding_right: s.beside() + 1.0, ..s }, false)
+    v.tree.nodes[i.to_u64()].style.margin_right = 0.0 - 1.0
+}
+
+fn Style.above(s: Style) -> f32 { edge(s.padding_top, s.padding_y, s.padding) }
+
+fn Style.below(s: Style) -> f32 { edge(s.padding_bottom, s.padding_y, s.padding) }
+
+priv fn Style.beside(s: Style) -> f32 { edge(s.padding_right, s.padding_x, s.padding) }
+
+priv fn edge(one: f32, two: f32, all: f32) -> f32 { if one != UNSET { one } else if two != UNSET { two } else if all != UNSET { all } else { 0.0 } }
+
+priv fn Style.between(s: Style) -> f32 { if s.row_gap != UNSET { s.row_gap } else if s.gap != UNSET { s.gap } else { 0.0 } }
+
+fn View.known_scroll<Msg>(mut v: View<Msg>, id: Id) -> u64 {
+    let i = v.scroll_at(id)
+    if i == v.scrolls.len() && v.probe.kind == P_NONE { v.scrolls.push(Scroll { id, height: v.env.height, width: v.env.width }) }
+    i
+}
+
+fn View.scroll_at<Msg>(v: View<Msg>, id: Id) -> u64 {
+    for i in 0..v.scrolls.len() {
+        if v.scrolls[i].id == id { return i }
+    }
+    v.scrolls.len()
+}
+
+priv fn View.place_rows<Msg>(mut v: View<Msg>, i: u64, count: u64, guess: |u64| -> f32, s: Style) {
+    v.scrolls[i].turn = v.turn
+    v.scrolls[i].count = count
+    v.scrolls[i].top = s.above()
+    v.scrolls[i].tail = s.below() - (if count > 0 { s.between() } else { 0.0 })
+    v.scrolls[i].heights.border = edge(s.border_left, s.border_width, 0.0) + edge(s.border_right, s.border_width, 0.0)
+    v.scrolls[i].heights.rows.gap = s.between().to_f64()
+    v.scrolls[i].heights.rows.fit(count, guess)
+    v.scrolls[i].add_up()
+    if !v.scrolls[i].jump.on { v.scrolls[i].follow() }
+    v.leap(i)
+    v.scrolls[i].hold(v.env.platform is .Ios)
+    v.scrolls[i].settle()
+    v.scrolls[i].heights.shown = v.scrolls[i].heights.slid
+}
+
+priv fn Scroll.add_up(mut s: Scroll) { s.whole = s.top + s.place(s.count) + s.tail }
+
+priv fn Scroll.hold(mut s: Scroll, ios: bool) {
+    let unseen = s.heights.anchor && !s.heights.slides.is_empty()
+    let room = s.top + s.place(s.first) - std.f32.max(s.heights.slid, 0.0)
+    let near = room < s.height * 2.0 || unseen
+    s.heights.anchor = (s.y > 0.0 || unseen) && (ios || (near && !s.jump.on))
+    s.heights.anchored = ios || (s.heights.anchor && s.heights.anchored)
+}
+
+priv fn Rows.fit(mut r: Rows, count: u64, guess: |u64| -> f32) {
+    if r.sums.len() > count { r.sums.truncate(count) }
+    for row in r.sums.len()..count { r.push(std.f32.max(guess(row), THIN).to_f64()) }
+}
+
+fn Scroll.place(s: Scroll, row: u64) -> f32 { if s.row > 0.0 { row.to_f32() * s.row } else { s.heights.rows.place(row).to_f32() } }
+
+fn Scroll.row_at(s: Scroll, y: f32) -> u64 {
+    if s.count == 0 || y <= s.top { return 0 }
+    let row = if s.row > 0.0 { ((y - s.top) / s.row).to_u64() } else { s.heights.rows.find((y - s.top).to_f64()) }
+    std.num.min(row, s.count - 1)
+}
+
+fn Scroll.within(s: Scroll, y: f32) -> f32 { std.f32.max(std.f32.min(y, s.whole - s.height), 0.0) }
+
+fn Scroll.reach(s: Scroll, from: f32, to: f32) -> (u64, u64) {
+    if s.count == 0 { return (0, 0) }
+    (s.row_at(from - s.height / 2.0), s.row_at(to + s.height * 1.5) + 1)
+}
+
+fn Scroll.holds(s: Scroll, rows: (u64, u64), top: f32, bottom: f32) -> bool {
+    (rows.0 == 0 || s.top + s.place(rows.0) <= top) && (rows.1 >= s.count || s.top + s.place(rows.1) >= bottom)
+}
+
+fn Scroll.follow(mut s: Scroll) {
+    let y = s.within(s.y)
+    let (first, last) = if s.row > 0.0 { s.window() } else { s.reach(y, y) }
+    s.first = first
+    s.last = last
+}
+
+priv fn Scroll.runs_out(s: Scroll) -> bool {
+    let y = s.within(s.y)
+    let spare = s.height / 4.0
+    !s.holds((s.first, s.last), y - spare, y + s.height + spare)
+}
+
+fn Scroll.moved(mut s: Scroll) -> bool {
+    if s.count == 0 { return false }
+    if !s.jump.on { return if s.row > 0.0 { s.stale() } else { s.runs_out() || (s.heights.anchored && (s.heights.slid != 0.0 || s.heights.anchor != (s.y > 0.0))) } }
+    s.jump.on = s.jumps()
+    !s.jump.on
+}
+
+priv fn Scroll.learn(mut s: Scroll, row: u64, height: f32) {
+    if row >= s.count { return }
+    let old = s.heights.rows.height(row)
+    let by = height.to_f64() - old
+    if by < 0.01 && by > -0.01 { return }
+    if s.top + s.place(row) + old.to_f32() <= s.y {
+        s.y += by.to_f32()
+        s.heights.slid += by.to_f32()
+    }
+    s.heights.rows.grow(row, by)
+}
+
+fn Scroll.settle(mut s: Scroll) {
+    let by = if s.heights.anchored || s.jump.starts { s.heights.slid } else { 0.0 }
+    s.heights.slid -= by
+    let whole = s.whole - s.heights.slid + s.jump.room
+    if whole == s.heights.whole && by == 0.0 { return }
+    s.heights.slides.push(Slide { whole: s.heights.whole, by })
+    if s.heights.slides.len() > REMEMBERED { s.heights.slides.drop_front(1) }
+    s.heights.whole = whole
+}
+
+fn Scroll.late(mut s: Scroll, whole: f32, wider: f32) -> f32 {
+    let seen = s.heights.slides.len()
+    let miss = apart(whole, s.heights.whole)
+    let at = seen
+    while at > 0 {
+        at -= 1
+        if apart(whole, s.heights.slides[at].whole) < miss {
+            miss = apart(whole, s.heights.slides[at].whole)
+            seen = at
+        }
+    }
+    s.heights.slides.drop_front(seen)
+    if s.heights.anchor && wider + s.heights.border > 0.5 { s.heights.anchored = true }
+    s.unseen() + s.heights.slid
+}
+
+priv fn Scroll.unseen(s: Scroll) -> f32 {
+    let by: f32 = 0.0
+    for slide in s.heights.slides { by += slide.by }
+    by
+}
+
+fn Scroll.slipped(s: Scroll) -> bool { s.unseen() != 0.0 }
+
+fn Scroll.forget(mut s: Scroll) {
+    s.jump = Jump {}
+    s.heights.slid = 0.0
+    s.heights.slides.clear()
+    s.heights.anchored = false
+}
+
+fn apart(a: f32, b: f32) -> f32 { if a > b { a - b } else { b - a } }
+
+fn Runtime.measure_rows<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) -> bool {
+    let asked = false
+    for i in 0..r.view.tree.nodes.len() {
+        if r.view.tree.nodes[i].row == NONE || !(r.scratch.dirty[i] || r.again) { continue }
+        r.out.word(OP_MEASURE)
+        r.out.word(r.view.tree.nodes[i].slot)
+        asked = true
+    }
+    r.again = false
+    asked
+}
+
+fn Runtime.learn<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
+    let from: u64 = 0
+    for size in std.mem.take(mut r.sizes) {
+        let at = r.view.tree.slot_from(size.slot, from)
+        if at == NONE || r.view.tree.nodes[at.to_u64()].row == NONE { continue }
+        from = at.to_u64()
+        let content = r.view.tree.nodes[from].parent.to_u64()
+        let list = r.view.tree.nodes[content].parent.to_u64()
+        let i = r.view.scroll_at(r.view.tree.nodes[list].id)
+        if i < r.view.scrolls.len() { r.view.scrolls[i].learn(r.view.tree.nodes[from].row.to_u64(), size.height) }
+    }
+    for i in 0..r.view.scrolls.len() {
+        if r.view.scrolls[i].heights.slid == 0.0 && r.view.scrolls[i].heights.rows.sums.is_empty() { continue }
+        r.view.scrolls[i].add_up()
+        r.view.scrolls[i].settle()
+        if r.view.scrolls[i].heights.slid != r.view.scrolls[i].heights.shown { r.dirty = true }
+        if !r.view.scrolls[i].jump.on && r.view.scrolls[i].moved() { r.dirty = true }
+    }
+    if !r.pending.is_empty() { r.dirty = true }
+}
+
+fn Runtime.resized<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
+    let at = r.view.tree.find_slot(e.slot)
+    if at == NONE || e.n[3] <= 0.0 { return }
+    let i = r.view.scroll_at(r.view.tree.nodes[at.to_u64()].id)
+    if i == r.view.scrolls.len() { return }
+    let known = r.view.scrolls[i].heights.width
+    if known != 0.0 && known != e.n[2] { r.again = true }
+    r.view.scrolls[i].heights.width = e.n[2]
+    r.view.scrolls[i].height = e.n[3]
+    if r.again || r.view.scrolls[i].moved() { r.dirty = true }
+}

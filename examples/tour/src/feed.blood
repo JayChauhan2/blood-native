@@ -1,0 +1,39 @@
+namespace app
+
+const TEXTS: u64 = 10_000
+
+const FACTS: [str; 7] = [
+    "Your heart beats about 100,000 times a day."
+    "A red blood cell lives for about 120 days."
+    "Blood needs about a minute to go around once."
+    "Plasma is mostly water."
+    "An octopus has three hearts, and its blood is blue."
+    "An adult carries around five liters."
+    "Every second you make about two million new red cells."
+]
+
+pub fn feed(s: State, mut v: native.View<Msg>, look: Look) {
+    let bottom = v.env.bottom + 16.0
+    let drawn: u64 = 0
+    v.col("page", native.Style { flex: 1.0 }) { v =>
+        v.feed("rows", TEXTS, { _ => 120.0 }, native.Style { flex: 1.0, gap: 28.0, padding_x: 24.0, padding_top: HEAD, padding_bottom: bottom }) { v, i =>
+            drawn += 1
+            let read = s.read == i.to_i64()
+            v.on_press(.Read(i.to_i64()))
+            v.row("row", native.Style { gap: 14.0, align: .Start }) { v =>
+                v.text("number", "${i + 1}", native.Style { width: 96.0, font: look.anton, font_size: 34.0, line_height: 46.0, color: if read { look.blood } else { look.ink }, tabular: true })
+                v.text("fact", facts(i), native.Style { flex: 1.0, padding_top: 9.0, font_size: if read { 30.0 } else { 18.0 }, line_height: if read { 38.0 } else { 25.0 }, color: look.ink })
+            }
+        }
+        head(mut v, look, "FEED", "10,000 texts. $drawn of them exist right now.")
+    }
+}
+
+priv fn facts(i: u64) -> str {
+    let out = ""
+    for at in 0..i * i % 11 / 2 + 1 {
+        if at > 0 { out.push(" ") }
+        out.push(FACTS[(i + at) % FACTS.len()])
+    }
+    out
+}

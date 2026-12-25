@@ -23,6 +23,7 @@ pub struct State {
     tab: u64 = 0
     count: u64 = 0
     stay: bool = false
+    read: i64 = -1
 }
 
 @derive(Eq)
@@ -52,9 +53,10 @@ pub enum Msg {
     Tab(u64)
     Count
     Stay(bool)
+    Read(i64)
 }
 
-pub const PAGES: [str; 9] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO", "TABS"]
+pub const PAGES: [str; 10] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO", "TABS", "FEED"]
 const TABS: i64 = 8
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
@@ -76,7 +78,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.up = !s.up
             cmds.haptic(.Light)
         }
-        .Far => { cmds.scroll_to("nav/page/page/rows", 4999.0 * ROW) }
+        .Far => { cmds.scroll_to_row("nav/page/page/rows", 4999) }
         .Look => {
             s.look = (s.look + 1) % 4
             cmds.haptic(.Select)
@@ -116,6 +118,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Tab(i) => { if i == s.tab { s.depth = 1 } else if s.stay { cmds.haptic(.Error) } else { s.tab = i } }
         .Count => { s.count = (s.count + 1) % 10 }
         .Stay(on) => { s.stay = on }
+        .Read(i) => { s.read = if s.read == i { -1 } else { i } }
     }
 }
 
@@ -144,7 +147,8 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 5 => haptics(mut v, look)
                 6 => events(s, mut v, look)
                 7 => video(s, mut v, look)
-                _ => tabs(s, mut v, look)
+                8 => tabs(s, mut v, look)
+                _ => feed(s, mut v, look)
             }
         }
         for i in 2..if s.open == TABS { 2 } else { s.depth + 1 } {

@@ -1,0 +1,101 @@
+namespace native
+
+priv const ROUNDS: u32 = 8
+
+@derive(Copy)
+pub struct Goal { id: Id, row: u64, y: f32 }
+
+@derive(Copy)
+pub struct Jump {
+    on: bool = false
+    starts: bool = false
+    waits: bool = false
+    room: f32 = 0.0
+    far: bool = false
+    row: u64 = 0
+    y: f32 = 0.0
+    from: f32 = 0.0
+    to: f32 = 0.0
+    rest: f32 = 0.0
+    first: u64 = 0
+    last: u64 = 0
+}
+
+fn View.leap<Msg>(mut v: View<Msg>, i: u64) {
+    v.scrolls[i].jump.starts = false
+    if v.scrolls[i].count == 0 { return }
+    for at in 0..v.goals.len() {
+        if v.goals[at].id == v.scrolls[i].id { v.scrolls[i].leap(v.goals[at], v.env.platform is .Android) }
+    }
+}
+
+priv fn Scroll.leap(mut s: Scroll, goal: Goal, android: bool) {
+    s.follow()
+    let row = if goal.row > 0 { std.num.min(goal.row, s.count - 1) } else { s.row_at(goal.y) }
+    let y = if goal.row > 0 { goal.y } else { goal.y - s.place(row) }
+    let to = s.place(row) + y
+    let rest = s.within(to)
+    let far = apart(rest, s.y) > s.height * 2.0
+    let from = if !far { s.y } else if rest > s.y { rest - s.height } else { rest + s.height }
+    let (first, last) = s.reach(std.f32.min(from, rest), std.f32.max(from, rest))
+    let end = from + s.height
+    let waits = android && far && (s.jump.waits || end > s.heights.whole)
+    let room = if waits { std.f32.max(end + 1.0 - s.whole + s.heights.slid, 0.0) } else { 0.0 }
+    s.jump = Jump { on: true, starts: !waits, waits, room, far, row, y, from, to, rest, first, last }
+}
+
+fn Scroll.drawn(s: Scroll, count: u64) -> ((u64, u64), (u64, u64)) {
+    let here = (std.num.min(s.first, count), std.num.min(s.last, count))
+    if !s.jump.on { return (here, (here.1, here.1)) }
+    let there = (std.num.min(s.jump.first, count), std.num.min(s.jump.last, count))
+    let near = if there.0 < here.0 { there } else { here }
+    let far = if there.0 < here.0 { here } else { there }
+    if far.0 > near.1 { return (near, far) }
+    let last = std.num.max(near.1, far.1)
+    ((near.0, last), (last, last))
+}
+
+fn Scroll.jumps(s: Scroll) -> bool { s.jump.on && !s.lands() && !s.lost() }
+
+priv fn Scroll.lands(s: Scroll) -> bool { if s.jump.rest > s.jump.from { s.y >= s.jump.rest - 1.0 } else { s.y <= s.jump.rest + 1.0 } }
+
+priv fn Scroll.lost(s: Scroll) -> bool {
+    let y = s.within(s.y)
+    let (near, far) = s.drawn(s.count)
+    !s.holds(near, y, y + s.height) && !s.holds(far, y, y + s.height)
+}
+
+fn Runtime.scroll<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, goal: Goal, x: f32, animated: bool, asked: bool) {
+    let i = r.view.scroll_at(goal.id)
+    if i == r.view.scrolls.len() || !r.view.scrolls[i].jump.on {
+        let to = r.landing(goal.id, goal.y)
+        r.command(goal.id, C_SCROLL_TO, "[$x,$to,$animated]")
+        return
+    }
+    let jump = r.view.scrolls[i].jump
+    let measures = asked && r.view.scrolls[i].row == 0.0 && r.rounds < ROUNDS
+    if measures || jump.waits {
+        if measures {
+            r.rounds += 1
+        } else {
+            r.view.scrolls[i].jump.waits = false
+            r.view.moving = true
+        }
+        r.pending.push(.ScrollTo { id: goal.id, x, y: jump.y, animated, row: jump.row })
+        return
+    }
+    r.rounds = 0
+    let from = if jump.far { r.landing(goal.id, jump.from) } else { jump.from }
+    let to = r.resting(i, jump.to)
+    let late = r.env.platform is .Android && r.view.scrolls[i].slipped()
+    if jump.far || late { r.command(goal.id, C_SCROLL_TO, "[$x,$from,false]") }
+    r.command(goal.id, C_SCROLL_TO, "[$x,$to,$animated]")
+    r.view.scrolls[i].jump.rest = std.f32.min(to, jump.rest)
+}
+
+priv fn Runtime.resting<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, i: u64, y: f32) -> f32 {
+    let to = r.landing(r.view.scrolls[i].id, y)
+    let end = r.view.scrolls[i].whole - r.view.scrolls[i].height + r.view.scrolls[i].foot
+    if !r.view.scrolls[i].page || to <= end { return to }
+    std.f32.max(end, r.landing(r.view.scrolls[i].id, 0.0))
+}

@@ -5,7 +5,7 @@ pub enum Cmd<Msg> {
     After { ms: f32, msg: Msg }
     Focus { id: Id }
     Blur
-    ScrollTo { id: Id, x: f32, y: f32, animated: bool }
+    ScrollTo { id: Id, x: f32, y: f32, animated: bool, row: u64 }
     Animate { ms: f32, bouncy: bool }
     Call { module: str, method: str, args: str }
     Ask { title: str, message: str, choices: Vec<Choice<Msg>> }
@@ -38,7 +38,11 @@ pub fn Cmds.focus<Msg>(mut c: Cmds<Msg>, path: str) { c.list.push(.Focus { id: I
 pub fn Cmds.blur<Msg>(mut c: Cmds<Msg>) { c.list.push(.Blur) }
 
 pub fn Cmds.scroll_to<Msg>(mut c: Cmds<Msg>, path: str, y: f32) {
-    c.list.push(.ScrollTo { id: Id.of(path), x: 0.0, y, animated: true })
+    c.list.push(.ScrollTo { id: Id.of(path), x: 0.0, y, animated: true, row: 0 })
+}
+
+pub fn Cmds.scroll_to_row<Msg>(mut c: Cmds<Msg>, path: str, row: u64) {
+    c.list.push(.ScrollTo { id: Id.of(path), x: 0.0, y: 0.0, animated: true, row })
 }
 
 pub fn Cmds.animate<Msg>(mut c: Cmds<Msg>) { c.list.push(.Animate { ms: 280.0, bouncy: false }) }

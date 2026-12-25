@@ -22,7 +22,7 @@ body { display: grid; place-items: center; background: light-dark(#e9e4e4, #1410
 .bn-view[data-name]::before { content: attr(data-name); position: absolute; inset: 0; display: grid; place-items: center; border-radius: inherit; background: light-dark(#efebec, #242021); color: #8e8689; font-size: 14px; }
 .bn-view:focus-visible, .bn-text:focus-visible, .bn-image:focus-visible { outline-offset: -2px; }
 .bn-text { position: relative; flex-shrink: 0; white-space: pre-wrap; overflow-wrap: break-word; font-size: 14px; line-height: normal; color: light-dark(#000, #fff); }
-.bn-scroll { overflow: hidden auto; overscroll-behavior: contain; }
+.bn-scroll { overflow: hidden auto; overflow-anchor: none; overscroll-behavior: contain; }
 .bn-strip { overflow: auto hidden; flex-direction: row; scrollbar-width: none; }
 .bn-scroll.bn-bare { scrollbar-width: none; }
 .bn-scroll > .bn-view:first-child { margin-top: var(--under, 0); }

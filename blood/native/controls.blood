@@ -212,14 +212,14 @@ pub struct ScrollOptions {
 
 priv fn View.starts_page<Msg>(v: View<Msg>) -> bool { v.under_bar != NONE && v.parent() == v.under_bar && v.tree.nodes.len() == v.under_bar.to_u64() + 1 }
 
-priv fn View.between_bars<Msg>(v: View<Msg>, s: Style) -> Style {
+fn View.between_bars<Msg>(v: View<Msg>, s: Style) -> Style {
     if !v.starts_page() { return s }
     Style { padding_top: beyond(s.padding_top, v.head), padding_bottom: beyond(s.padding_bottom, v.env.bottom), ..s }
 }
 
 priv fn beyond(space: f32, bar: f32) -> f32 { if space == UNSET || bar == UNSET { space } else if space > bar { space - bar } else { 0.0 } }
 
-priv fn View.open_scroll<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOptions, across: bool) -> u32 {
+fn View.open_scroll<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOptions, across: bool) -> u32 {
     let android = v.env.platform is .Android
     let dir: Dir = if across { .Row } else { .Column }
     let under = !across && v.starts_page()
@@ -305,7 +305,7 @@ pub fn View.refresh<Msg>(mut v: View<Msg>, key: str, busy: bool, tint: Color, mo
     v.pull = Pull {}
 }
 
-priv fn View.open_content<Msg>(mut v: View<Msg>, s: Style, across: bool) -> u32 {
+fn View.open_content<Msg>(mut v: View<Msg>, s: Style, across: bool) -> u32 {
     let android = v.env.platform is .Android
     let dir: Dir = if across { .Row } else { .Column }
     let i = v.wrap("~content", if across && android { V_HSCROLL_CONTENT_ANDROID } else { V_VIEW }, s.content_part(dir))
@@ -342,43 +342,38 @@ pub fn View.list<Msg>(mut v: View<Msg>, key: str, count: u64, row: f32, s: Style
     let i = v.open_scroll(key, s, ScrollOptions {}, false)
     v.tree.nodes[i.to_u64()].flags |= F_LIST
     defer v.close()
-    let top = if s.padding_top != UNSET { s.padding_top } else if s.padding_y != UNSET { s.padding_y } else if s.padding != UNSET { s.padding } else { 0.0 }
-    let bottom = if s.padding_bottom != UNSET { s.padding_bottom } else if s.padding_y != UNSET { s.padding_y } else if s.padding != UNSET { s.padding } else { 0.0 }
+    let top = s.above()
+    let bottom = s.below()
     let left = if s.padding_left != UNSET { s.padding_left } else if s.padding_x != UNSET { s.padding_x } else if s.padding != UNSET { s.padding } else { 0.0 }
     let right = if s.padding_right != UNSET { s.padding_right } else if s.padding_x != UNSET { s.padding_x } else if s.padding != UNSET { s.padding } else { 0.0 }
     let _ = v.open_content(Style { height: count.to_f32() * row + top + bottom }, false)
     let inside = v.tree.nodes.len() - 1
     v.tree.nodes[inside].style.height = count.to_f32() * row + top + bottom
     defer v.close()
-    let (first, last) = v.window(id, count, row)
-    for at in first..last {
-        let cell = v.begin("${at}", V_VIEW, Style { position: .Absolute, left, right, height: row, top: top + at.to_f32() * row })
-        if !v.skips() { body(mut v, at) }
-        v.close()
-        let _ = cell
+    let (near, far) = v.window(id, count, row, top, bottom)
+    for (first, last) in [near, far] {
+        for at in first..last {
+            let _ = v.begin("${at}", V_VIEW, Style { position: .Absolute, left, right, height: row, top: top + at.to_f32() * row })
+            if !v.skips() { body(mut v, at) }
+            v.close()
+        }
     }
 }
 
-priv fn View.window<Msg>(mut v: View<Msg>, id: Id, count: u64, row: f32) -> (u64, u64) {
-    let probing = v.probe.kind != P_NONE
-    for i in 0..v.scrolls.len() {
-        if v.scrolls[i].id == id {
-            if probing { return (v.scrolls[i].first, v.scrolls[i].last) }
-            v.scrolls[i].count = count
-            v.scrolls[i].row = row
-            v.scrolls[i].turn = v.turn
-            let (first, last) = v.scrolls[i].window()
-            v.scrolls[i].first = first
-            v.scrolls[i].last = last
-            return (first, last)
-        }
+priv fn View.window<Msg>(mut v: View<Msg>, id: Id, count: u64, row: f32, top: f32, bottom: f32) -> ((u64, u64), (u64, u64)) {
+    let i = v.known_scroll(id)
+    if i == v.scrolls.len() || row <= 0.0 { return ((0, 0), (0, 0)) }
+    if v.probe.kind == P_NONE {
+        v.scrolls[i].turn = v.turn
+        v.scrolls[i].count = count
+        v.scrolls[i].row = row
+        v.scrolls[i].top = top
+        v.scrolls[i].whole = top + count.to_f32() * row + bottom
+        if !v.scrolls[i].jump.on { v.scrolls[i].follow() }
+        v.leap(i)
+        v.scrolls[i].heights.whole = v.scrolls[i].whole
     }
-    let s = Scroll { id, height: v.env.height, width: v.env.width, row, count, turn: v.turn }
-    let (first, last) = s.window()
-    s.first = first
-    s.last = last
-    if !probing { v.scrolls.push(move s) }
-    (first, last)
+    v.scrolls[i].drawn(count)
 }
 
 pub fn View.drop_scrolls<Msg>(mut v: View<Msg>) {

@@ -1,6 +1,6 @@
 namespace app
 
-priv fn opened() -> native.Test<State, Msg> {
+pub fn opened() -> native.Test<State, Msg> {
     let t = native.Test.open<State, Msg>(State {}, draw, on)
     t.reply("fonts", 200, "")
     t
@@ -37,7 +37,9 @@ test "only the rows on screen exist" {
     assert t.has("nav/page/page/rows/500/row")
     assert !t.has("nav/page/page/rows/0/row")
     t.tap("nav/page/page/head/far")
-    assert t.screen.commands[0].ends_with("scrollTo [0.0,289942.0,true]")
+    assert t.has("nav/page/page/rows/4999/row")
+    assert t.screen.commands[0].ends_with("scrollTo [0.0,289090.0,false]")
+    assert t.screen.commands[1].ends_with("scrollTo [0.0,289942.0,true]")
 }
 
 test "the sheet greets you and the alert closes it" {

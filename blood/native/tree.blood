@@ -37,6 +37,7 @@ pub struct Node {
     long_press: u32 = NONE
     signal: u32 = NONE
     flags: u32 = 0
+    row: u32 = NONE
 }
 
 fn Node.takes_back(n: Node) -> bool { n.flags & F_SCREEN != 0 || n.view == V_TAB || n.view == V_TAB_ANDROID }
@@ -67,8 +68,10 @@ pub fn Tree.lacks_screen(t: Tree, other: Tree) -> bool {
     false
 }
 
-pub fn Tree.find_slot(t: Tree, slot: u32) -> u32 {
-    for i in 0..t.nodes.len() {
+pub fn Tree.find_slot(t: Tree, slot: u32) -> u32 { t.slot_from(slot, 0) }
+
+pub fn Tree.slot_from(t: Tree, slot: u32, from: u64) -> u32 {
+    for i in from..t.nodes.len() {
         if t.nodes[i].slot == slot { return i.to_u32() }
     }
     NONE
@@ -308,6 +311,7 @@ pub fn reconcile(old: Tree, mut new: Tree, mut slots: Slots, mut s: Scratch, mut
             }
         }
         changed = true
+        s.dirty[i] = true
         let parent = new.nodes[i].parent
         if parent != NONE { s.dirty[parent.to_u64()] = true }
     }
