@@ -47,7 +47,7 @@ class Store {
     if (!main.exists && this.file(pendingName).exists) this.file(pendingName).moveSync(main)
     const pending = this.file(pendingName)
     const data = JSON.stringify(this.values)
-    pending.write(data)
+    pending.writeSync(data)
     if (pending.textSync() !== data) throw new Error('Incomplete save')
     pending.moveSync(main, { overwrite: true })
   }

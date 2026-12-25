@@ -30,7 +30,11 @@ const packages: Record<string, unknown> = {
         if (fileFaults.read?.(this.path)) throw new Error('Temporary read failure')
         return files.get(this.path)
       }
-      write(text: string) {
+      async write(text: string) {
+        await null
+        this.writeSync(text)
+      }
+      writeSync(text: string) {
         if (fileFaults.write?.(this.path, text)) {
           files.set(this.path, text.slice(0, 5))
           throw new Error('Interrupted write')
