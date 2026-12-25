@@ -493,11 +493,13 @@ A release build compiles your Blood code to machine code for the phone and links
 { "blood-native": { "app": "src", "engine": "auto" } }
 ```
 
-| `engine` | Runs in development | Runs in release |
-| --- | --- | --- |
-| `auto` | JavaScript copy | Native library, or the JavaScript copy after an update over the air |
-| `native` | Native library until you save a change, then the JavaScript copy | Native library only, and a smaller bundle |
-| `javascript` | JavaScript copy | JavaScript copy |
+| `engine` | Runs in development | Runs in release | Android processors |
+| --- | --- | --- | --- |
+| `auto` | JavaScript copy | Native library, or the JavaScript copy after an update over the air | All. The library needs 64-bit ARM, the others run the copy |
+| `native` | Native library until you save a change, then the JavaScript copy | Native library only, and a smaller bundle | Only 64-bit ARM (`arm64-v8a`) |
+| `javascript` | JavaScript copy | JavaScript copy | All |
+
+The processors are written into `android/` when Expo makes that folder, so run `npx expo prebuild` again after you change `engine`.
 
 ## The version of Blood
 

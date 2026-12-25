@@ -34,9 +34,12 @@ function setProperty(properties, key, value) {
 }
 
 function withAndroid(config) {
-  config = withGradleProperties(config, (next) => {
+  config = withGradleProperties(config, async (next) => {
     const found = next.modResults.find((item) => item.key === 'android.minSdkVersion')
     setProperty(next.modResults, 'android.minSdkVersion', String(atLeast(found?.value, ANDROID)))
+    const { openProject } = await import('./tools/project.mjs')
+    const { engine } = openProject(next.modRequest.projectRoot).options
+    if (engine === 'native') setProperty(next.modResults, 'reactNativeArchitectures', 'arm64-v8a')
     return next
   })
   return withAndroidManifest(config, (next) => {
