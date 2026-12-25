@@ -88,6 +88,7 @@ priv fn text_align_name(a: TextAlign) -> u32 {
         .Left => S_LEFT
         .Center => S_CENTER
         .Right => S_RIGHT
+        .Justify => S_JUSTIFY
     }
 }
 

@@ -146,6 +146,7 @@ priv fn heading(mut v: native.View<Msg>, text: str, note: str) {
 - **Colors** are `native.rgb(0xC4122F)`. `color.fade(0.5)` makes one see-through and `a.mix(b, 0.3)` blends two.
 - **Dark mode** works by itself until you choose colors. Text is black on a white page, or white on a dark one. `v.ink()` and `v.paper()` are those two colors. For your own, ask `v.env.dark`. The screen is drawn again when it changes.
 - **Fonts** are `.System`, `.Rounded`, `.Serif`, `.Mono`, `.Condensed`, or `v.font("Georgia")` for another font the phone has.
+- **Text** has `font_size`, `weight`, `italic`, `line`, `tabular`, `text_align` (`.Left`, `.Center`, `.Right`, `.Justify`) and more.
 - **Edges:** `padding`, `padding_x`, `padding_top` and so on. `margin` and `radius` work the same way.
 - **Also there:** borders, shadows, a gradient (`background` and `gradient_to`), `opacity`, `move_x`, `move_y`, `scale`, `rotate`, `position: .Absolute` and `z`. [style.blood](../blood/native/style.blood) lists every field.
 
