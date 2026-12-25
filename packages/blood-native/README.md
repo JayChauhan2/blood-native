@@ -2,7 +2,9 @@
 
 Write iOS and Android apps in [Blood](https://blood-lang.org), the new compiled language by [Anomaly](https://github.com/anomalyco/blood). You get real native views, built and run with [Expo](https://docs.expo.dev).
 
-The language is theirs, this library is not. Blood Native is an independent project and is not affiliated with Anomaly.
+[Coralogix’s ng-native](https://github.com/coralogix/ng-native) showed how Angular could render native views through React Native’s Fabric renderer. That example inspired Blood Native’s approach to rendering.
+
+Blood Native is an independent project and is not affiliated with Anomaly, Expo, Coralogix or Meta.
 
 This is an early alpha. Names can change, and Blood itself is pre-alpha.
 

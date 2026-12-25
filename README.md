@@ -20,7 +20,9 @@
 
 Blood Native draws your program straight onto React Native's Fabric renderer, so your screen is made of real iOS and Android views and React is never in the render path. You create, run, hot reload and build the app with Expo.
 
-> The language is theirs, this library is not. Blood Native is an independent project and is not affiliated with Anomaly.
+[Coralogix’s ng-native](https://github.com/coralogix/ng-native) showed how Angular could render native views through React Native’s Fabric renderer. That example inspired Blood Native’s approach to rendering.
+
+> Blood Native is an independent project and is not affiliated with Anomaly, Expo, Coralogix or Meta.
 
 <table>
 <tr>
@@ -199,7 +201,7 @@ While you develop, your code runs as JavaScript, and an update takes two to thre
   </picture>
 </p>
 
-React Native's renderer isn't tied to React. Blood compares two versions of your screen and sends a short list of operations, and a small host passes them to the renderer. The idea comes from [ng-native](https://github.com/coralogix/ng-native), which does this for Angular.
+Blood compares two versions of your screen and sends a short list of operations. A small host passes them to Fabric.
 
 Expo Go can't load your machine code, and its JavaScript engine has no WebAssembly. So in development your code becomes JavaScript. A release build uses the machine code. [The whole story](docs/ARCHITECTURE.md)
 
