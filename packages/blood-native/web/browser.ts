@@ -7,6 +7,8 @@ const SCALES = [2, 3, 4]
 
 const text = (error: unknown): string => String((error as Error)?.message ?? error)
 
+let question = 0
+
 const services: Record<string, Method> = {
   'http.fetch'([url, options], answer) {
     const abort = new AbortController()
@@ -49,11 +51,19 @@ const services: Record<string, Method> = {
     const choices: [string, string][] = given.length > 0 ? given : [['OK', 'cancel']]
     const box = document.createElement('dialog')
     box.className = 'bn-ask'
+    const id = `bn-ask-${++question}`
     const heading = document.createElement('b')
+    heading.id = `${id}-title`
     heading.textContent = title
-    const body = document.createElement('p')
-    body.textContent = message
-    box.append(heading, body)
+    box.setAttribute('aria-labelledby', heading.id)
+    box.append(heading)
+    if (message) {
+      const body = document.createElement('p')
+      body.id = `${id}-message`
+      body.textContent = message
+      box.setAttribute('aria-describedby', body.id)
+      box.append(body)
+    }
     const pick = (index: number): void => {
       removeEventListener('keydown', key, true)
       box.remove()
