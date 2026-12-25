@@ -297,6 +297,7 @@ export class DomFabric {
       input.placeholder = props.placeholder ?? ''
       input.readOnly = props.editable === false
       if (props.maxLength) input.maxLength = props.maxLength
+      else input.removeAttribute('maxlength')
       if (!props.multiline) input.type = props.secureTextEntry ? 'password' : 'text'
       input.inputMode = KEYBOARDS[props.keyboardType] ?? 'text'
       input.enterKeyHint = props.returnKeyType === 'default' ? '' : (props.returnKeyType ?? '')
