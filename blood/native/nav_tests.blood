@@ -5,6 +5,7 @@ enum NavMsg { Done, Saved, Up, Typed(str) }
 
 struct Nav {
     look: Presentation = .Push
+    grabber: bool = true
     scrolls: bool = false
     open: bool = true
     paper: Color = Color { argb: 0 }
@@ -16,7 +17,7 @@ priv fn draw_nav(s: Nav, mut v: View<NavMsg>) {
     v.stack("nav") { v =>
         v.screen("home", Screen { title: "Home", background: s.paper }) { v => v.text("label", "Home", Style {}) }
         if s.open {
-            v.screen("top", Screen { title: "Top", presentation: s.look, right: "Save", background: s.paper }) { v =>
+            v.screen("top", Screen { title: "Top", presentation: s.look, right: "Save", background: s.paper, grabber: s.grabber }) { v =>
                 v.on_back(.Done)
                 v.on_right(.Saved)
                 if s.scrolls {
@@ -83,6 +84,17 @@ test "an Android sheet paints its own background and handle" {
     let ios = Test.open<Nav, NavMsg>(Nav { look: .Sheet }, draw_nav, on_nav)
     assert ios.prop("nav/top", "sheetCornerRadius") == "-1.0"
     assert !ios.has("nav/top/~grabber")
+}
+
+test "a sheet can hide its grabber" {
+    let ios = Test.open<Nav, NavMsg>(Nav { look: .Sheet }, draw_nav, on_nav)
+    assert ios.prop("nav/top", "sheetGrabberVisible") == "true"
+    let hidden_ios = Test.open<Nav, NavMsg>(Nav { look: .Sheet, grabber: false }, draw_nav, on_nav)
+    assert hidden_ios.prop("nav/top", "sheetGrabberVisible") == "false"
+    assert hidden_ios.prop("nav/top", "gestureEnabled") == "true"
+    let hidden_android = Test.open_in<Nav, NavMsg>(Nav { look: .Sheet, grabber: false }, Env { platform: .Android }, draw_nav, on_nav)
+    assert !hidden_android.has("nav/top/~grabber")
+    assert hidden_android.prop("nav/top", "gestureEnabled") == "true"
 }
 
 test "status bar icons follow the theme on Android" {
