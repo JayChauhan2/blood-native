@@ -1,6 +1,7 @@
 import { test, type TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { files, fileFaults, wait } from './open.mts'
+import { goTo } from './react-native.mts'
 
 const main = 'documents/blood-native.json'
 const pending = `${main}.pending`
@@ -126,4 +127,33 @@ test('a failed read during save defers replacement without quarantining a valid 
   store.set('other', 'new')
   await wait(150)
   assert.deepEqual(saved(), { name: 'Old', theme: 'dark', other: 'new' })
+})
+
+test('a save that waits is written when the app leaves', async (t) => {
+  setup(t)
+  const store = await fresh()
+  t.after(() => goTo('active'))
+  store.set('name', 'Ada')
+  assert.equal(files.has(main), false)
+  goTo('inactive')
+  assert.deepEqual(saved(), { name: 'Ada' })
+})
+
+test('a save in the background does not wait', async (t) => {
+  setup(t)
+  const store = await fresh()
+  t.after(() => goTo('active'))
+  goTo('background')
+  store.set('name', 'Ada')
+  assert.deepEqual(saved(), { name: 'Ada' })
+  store.set('name', 'Bo')
+  assert.deepEqual(saved(), { name: 'Bo' })
+})
+
+test('leaving with nothing to save writes nothing', async (t) => {
+  setup(t)
+  await fresh()
+  t.after(() => goTo('active'))
+  goTo('background')
+  assert.equal(files.size, 0)
 })

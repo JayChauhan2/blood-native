@@ -68,6 +68,10 @@ pub struct Runtime<S, Msg> {
     bar: Option<StatusBar> = .None
     back: bool = false
     token: u32 = 0
+    link_events: u32 = 0
+    app_events: u32 = 0
+    away: bool = false
+    loaded: bool = false
     listening: u32 = 0
     dirty: bool = false
     framing: bool = false
@@ -207,7 +211,7 @@ priv fn Runtime.listen_new<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     }
 }
 
-priv fn Runtime.dispatch<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move msg: Msg, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
+pub fn Runtime.dispatch<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move msg: Msg, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
     let queue: Vec<Msg> = [move msg]
     let turns: u32 = 0
     while !queue.is_empty() && turns < 1000 {
@@ -674,7 +678,7 @@ priv fn Runtime.name_fonts<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     }
 }
 
-priv fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, from: u32) -> Vec<Id> {
+pub fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, from: u32) -> Vec<Id> {
     let out: Vec<Id> = []
     let at = from
     while at != NONE {
@@ -684,7 +688,7 @@ priv fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime
     out
 }
 
-priv fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
+pub fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     mut r: Runtime<S, Msg>,
     move probe: Probe,
     draw: fn(S, mut View<Msg>) -> (),
@@ -737,10 +741,14 @@ priv fn Runtime.answer<S: std.Storable, Msg: std.Clone + std.Storable>(
             return
         }
     }
+    if token == r.link_events && ok { return r.open_link(body, draw, on) }
+    if token == r.app_events && ok { return r.app_moved(body, on) }
     for i in 0..r.view.tasks.len() {
         if r.view.tasks[i].token == token {
-            r.view.tasks[i].token = 0
-            r.view.tasks[i].done = true
+            if r.view.tasks[i].kind == TASK_CALL || !ok {
+                r.view.tasks[i].token = 0
+                r.view.tasks[i].done = true
+            }
             let probe = Probe { id: r.view.tasks[i].id, kind: P_REPLY, trail: r.trail(r.view.tasks[i].parent), text: body.clone(), status, flag: ok }
             r.ask_view(move probe, draw, on)
             return
@@ -797,19 +805,21 @@ priv fn Runtime.sync_tasks<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     for j in 0..r.view.tasks.len() {
         let token = r.view.tasks[j].token
         if token == 0 { continue }
-        r.out.word(if r.view.tasks[j].kind == TASK_CALL { OP_CANCEL } else { OP_CLEAR_TIMER })
+        r.out.word(if r.view.tasks[j].kind == TASK_CALL || r.view.tasks[j].kind == TASK_LISTEN { OP_CANCEL } else { OP_CLEAR_TIMER })
         r.out.word(token)
     }
 }
 
 priv fn Runtime.begin_task<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, i: u64) {
-    if r.spare.tasks[i].kind != TASK_CALL {
+    let kind = r.spare.tasks[i].kind
+    if kind == TASK_PHONE { return r.hear_phone(r.spare.tasks[i].sig) }
+    if kind != TASK_CALL && kind != TASK_LISTEN {
         r.spare.tasks[i].token = r.set_timer(r.spare.tasks[i].ms)
         return
     }
     r.token += 1
     r.spare.tasks[i].token = r.token
-    r.out.word(OP_CALL)
+    r.out.word(if kind == TASK_LISTEN { OP_SUBSCRIBE } else { OP_CALL })
     r.out.word(r.token)
     r.out.str(r.spare.tasks[i].module)
     r.out.str(r.spare.tasks[i].method)

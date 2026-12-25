@@ -17,6 +17,7 @@ pub struct State {
     open: i64 = -1
     seconds: u64 = 0
     power: str = ""
+    left: i64 = 0
     people: Vec<str> = []
 }
 
@@ -39,6 +40,9 @@ pub enum Msg {
     Save
     Remove
     Keep
+    Link(str)
+    Leave
+    Return
 }
 
 const BLOOD: native.Color = native.rgb(0xC4122F)
@@ -312,7 +316,26 @@ if s.busy {
 if s.adding { v.every("tick", 1000.0, .Tick) }
 if s.failed { v.after("hide", 3000.0, .Hide) }
 v.on_open(.Opened)
+v.on_leave(.Leave)
+v.on_return(.Return)
 ```
+
+`v.on_leave` sends its message when the app goes to the background, and `v.on_return` when it comes back. That is the time to save, and to load again what got old:
+
+```blood
+priv fn on_away(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Leave => {
+            s.left = cmds.time()
+            cmds.save("people", std.json.encode(s.people))
+        }
+        .Return => { s.busy = cmds.time() - s.left > 3600000 }
+        _ => {}
+    }
+}
+```
+
+What counts is up to the phone. On an iPhone Control Center is not leaving, but the notifications are, once they cover the whole screen. On Android the notifications are not, but the share sheet is, because it is a screen of another app. In the browser preview the app leaves when its tab is hidden.
 
 If a request works on a phone but the browser preview says `Failed to fetch`, check the browser console for a CORS error. The browser can read a response from another origin only if the server allows it. If you control the server, configure it to allow the preview's origin with `Access-Control-Allow-Origin`. You can also try the request on a phone or in a simulator.
 
@@ -389,6 +412,42 @@ test "a new person is sent" {
 }
 ```
 
+A link can open your app. `blood-native new` gives every app its own word for that, the `scheme` in `app.json`, so `people://person/1` belongs to the app with the scheme `people`. `v.on_link` sends one message for the link that started the app, and one for each link that comes while it is open. Draw it outside of the screens, because a link that comes while nothing listens is lost. A screen is open because you draw it, so the message only has to change the state:
+
+```blood
+priv fn draw_links(s: State, mut v: native.View<Msg>) {
+    v.on_link { move url => .Link(move url) }
+}
+
+priv fn on_link(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
+    match move msg {
+        .Link(url) => {
+            let parts = url.split("://person/")
+            if parts.len() < 2 { return }
+            let person = std.num.parse_u64(parts[1]) catch { _ => return }
+            if person < s.people.len() { s.open = person.to_i64() }
+        }
+        _ => {}
+    }
+}
+
+test "a link opens a person" {
+    let t = native.Test.open<State, Msg>(State { people: ["Ada", "Grace"] }, draw_links, on_link)
+    t.open_link("people://person/1")
+    assert t.app.state.open == 1
+}
+```
+
+Anyone can write a link, so check what it says. What comes after `://` is the same everywhere, only the word before it is not:
+
+| Where | The link | What `v.on_link` gets |
+| --- | --- | --- |
+| Your own build | `people://person/1` | `people://person/1` |
+| Expo Go | `exp://192.168.1.5:8081/--/person/1` | `exp://person/1` |
+| Browser preview | `http://localhost:4800/#/person/1` | `web://person/1` |
+
+The address that only starts Expo Go, without `/--/`, sends no message. `npx uri-scheme open people://person/1 --ios` opens a link in the simulator, and with `--android` in the emulator.
+
 ## Expo modules
 
 Any Expo module can be called by name. Install it as usual (`npx expo install expo-battery`), then give the module's native name, the method and its arguments as a JSON list:
@@ -407,6 +466,27 @@ import 'blood-native/entry'
 
 services.add('dice', { roll: (sides) => 1 + Math.floor(Math.random() * sides) })
 ```
+
+Some modules also speak when nobody asks, because the battery gets low or someone copies a text. `v.listen` takes the name of an event where `v.call` takes a method, and sends a message each time it happens:
+
+```blood
+v.listen("battery", "ExpoBattery", "Expo.batteryLevelDidChange", "[]") { move r => .Power(r.body.clone()) }
+```
+
+`r.body` is what the event brings, as JSON. Like the other work in `draw`, it stops when you no longer draw it. The name of the event is the one in the package's `addListener` call. If the app doesn't have the module, there is one message with `r.ok` `false`.
+
+A module of your own sends events the same way. Its `addListener` gets the name and a function to call, and returns an object with `remove`:
+
+```js
+services.add('heart', {
+  addListener(event, run) {
+    const timer = setInterval(() => run({ strength: Math.random() }), 800)
+    return { remove: () => clearInterval(timer) }
+  },
+})
+```
+
+The browser preview runs `index.js` too, but it can't load packages. Get those with `require` inside a function, as `examples/tour/index.js` does, and the rest of your modules works there.
 
 ## Motion
 
@@ -437,6 +517,8 @@ cmds.save("people", std.json.encode(s.people))
 
 Saves are written to a second file before replacing the saved file. An interrupted replacement can be recovered on startup; malformed saved files are kept under a separate name. If reading the file fails, the host does not replace it with an empty save.
 
+A save waits for a moment, so that many in a row are written once. When the app goes to the background it is written right away, also one from the message of `v.on_leave`.
+
 `@derive(std.Json)` on `State` is for hot reload. It lets the app keep its state when you save a file.
 
 ## Tests
@@ -460,6 +542,8 @@ test "adding a person" {
 | `wait(ms)`, `settle()` | Let timers and springs run |
 | `reply(module, status, body)` | Answer a call, a request or a question (`"http"`, `"storage"`, `"alert"`) |
 | `called(module, method)` | The arguments of the last call |
+| `emit(module, event, body)` | Send an event that the app listens to |
+| `open_link(url)`, `leave()`, `come_back()` | Open a link, go to the background and return |
 | `has`, `text`, `prop`, `sketch` | Look at the screen |
 
 A finger that stays for half a second is a long press. A question from `cmds.ask` is answered with the number of the choice, and the first one is 0:

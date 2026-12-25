@@ -182,7 +182,7 @@ pub fn load(lo: u32, hi: u32, input: [u8]) -> u32 {
     defer { std.hot.box_put<Box>(h, move b) }
 ${keeps ? `    let text = std.bytes.to_str(input) catch { _ => return 0 }
     let state = std.json.decode<${name}.State>(text) catch { _ => return 0 }
-    b.app.state = move state
+    b.app.load(move state)
     1` : `    0`}
 }
 

@@ -3,6 +3,8 @@ import { Host } from '../src/host'
 import { Browser } from './browser'
 import { DomFabric } from './dom'
 
+export { services } from './browser'
+
 const root = document.getElementById('app')!
 const read = (name: string): number => Number(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0
 const version = document.documentElement.dataset.version

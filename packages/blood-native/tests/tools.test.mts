@@ -161,6 +161,7 @@ test('an exported page names the sources it was made from', async () => {
   const { hash } = syncProject(project)
   assert.ok(existsSync(join(out, 'app.wasm')))
   assert.ok(readFileSync(join(out, 'index.html'), 'utf8').includes(`<html lang="en" data-version="${hash}">`))
+  assert.ok(!readFileSync(join(out, 'index.html'), 'utf8').includes('index.js'))
 })
 
 test('test results name the test, the line and what was compared', () => {

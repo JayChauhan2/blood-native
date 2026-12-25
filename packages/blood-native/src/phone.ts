@@ -35,6 +35,10 @@ export class Phone implements Device {
     return this.services.call(module, method, json, answer)
   }
 
+  listen(module: string, event: string, json: string, answer: Answer): Stop | void {
+    return this.services.listen(module, event, json, answer)
+  }
+
   onBack(run: () => void): Subscription {
     return BackHandler.addEventListener('hardwareBackPress', () => {
       run()

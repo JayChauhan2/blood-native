@@ -23,6 +23,7 @@ pub struct Mirror {
     root: u64 = 0
     alarms: Vec<Alarm> = []
     calls: Vec<Call> = []
+    subscriptions: Vec<Call> = []
     commands: Vec<str> = []
     frames: u32 = 0
     commits: u32 = 0
@@ -158,6 +159,13 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
         } else if op == OP_CANCEL {
             let token = o.next(w)
             m.calls.retain { c => c.token != token }
+            m.subscriptions.retain { s => s.token != token }
+        } else if op == OP_SUBSCRIBE {
+            let token = o.next(w)
+            let module = o.str(w)
+            let method = o.str(w)
+            let args = o.str(w)
+            m.subscriptions.push(Call { token, module, method, args })
         } else if op == OP_MEASURE {
             m.measures.push(o.next(w))
         } else if op == OP_BACK {
@@ -258,7 +266,8 @@ priv fn Test.about<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Ms
 }
 
 priv fn Task.about(t: Task) -> str {
-    if t.kind == TASK_CALL { "${t.module}.${t.method} ${t.args}" } else if t.kind == TASK_EVERY { "every ${t.ms} ms" } else { "after ${t.ms} ms" }
+    if t.kind == TASK_PHONE { return phone_key(t.sig) }
+    if t.kind == TASK_CALL || t.kind == TASK_LISTEN { "${t.module}.${t.method} ${t.args}" } else if t.kind == TASK_EVERY { "every ${t.ms} ms" } else { "after ${t.ms} ms" }
 }
 
 priv fn push_word(mut bytes: Vec<u8>, word: u32) {
@@ -452,8 +461,16 @@ pub fn Test.reply<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S,
     for c in t.screen.calls {
         if c.module == module && c.token != 0 && token == 0 { token = c.token }
     }
+    for s in t.screen.subscriptions {
+        if s.module == module && token == 0 { token = s.token }
+    }
     assert token != 0
     t.screen.calls.retain { c => c.token != token }
+    if status >= 400 { t.screen.subscriptions.retain { s => s.token != token } }
+    t.answer(token, status, body)
+}
+
+priv fn Test.answer<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, token: u32, status: u32, body: str) {
     let w = Wire {}
     w.word(EV_REPLY)
     w.word(token)
@@ -462,6 +479,20 @@ pub fn Test.reply<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S,
     w.str(body)
     t.feed(w)
 }
+
+pub fn Test.emit<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, module: str, event: str, body: str) {
+    let tokens: Vec<u32> = []
+    for s in t.screen.subscriptions {
+        if s.module == module && s.method == event { tokens.push(s.token) }
+    }
+    for token in tokens { t.answer(token, 200, body) }
+}
+
+pub fn Test.open_link<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, url: str) { t.emit("linking", "url", url) }
+
+pub fn Test.leave<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) { t.emit("app", "state", "background") }
+
+pub fn Test.come_back<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) { t.emit("app", "state", "active") }
 
 priv fn Mirror.read(m: Mirror, shot: u64, mut out: str) {
     for p in m.shots[shot].props {

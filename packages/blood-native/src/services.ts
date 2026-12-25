@@ -1,14 +1,16 @@
 import { requireOptionalNativeModule } from 'expo'
-import { Alert, Appearance, Linking, Platform, Share, StatusBar, Vibration } from 'react-native'
-import type { Answer, Stop } from './device'
-
-type Method = (args: any[], answer: Answer) => Stop | void
+import { Alert, Appearance, AppState, Linking, Platform, Share, StatusBar, Vibration } from 'react-native'
+import { Modules, text, type Method, type Module } from './modules'
 
 const STORE = 'blood-native.json'
 
 class Store {
   private values: Record<string, string> | null = null
   private pending: ReturnType<typeof setTimeout> | null = null
+
+  constructor() {
+    AppState.addEventListener('change', () => this.flush())
+  }
 
   private file(name = STORE): any {
     const { File, Paths } = require('expo-file-system')
@@ -58,21 +60,23 @@ class Store {
 
   set(name: string, value: string): void {
     this.open()[name] = value
-    if (this.pending) return
-    this.pending = setTimeout(() => {
-      this.pending = null
-      try {
-        this.save()
-      } catch (error) {
-        console.warn(`Blood Native could not save: ${(error as Error).message}`)
-      }
-    }, 100)
+    this.pending ??= setTimeout(() => this.flush(), 100)
+    if (AppState.currentState === 'background') this.flush()
+  }
+
+  private flush(): void {
+    if (!this.pending) return
+    clearTimeout(this.pending)
+    this.pending = null
+    try {
+      this.save()
+    } catch (error) {
+      console.warn(`Blood Native could not save: ${(error as Error).message}`)
+    }
   }
 }
 
 export const store = new Store()
-
-const text = (error: unknown): string => String((error as Error)?.message ?? error)
 
 const builtIn: Record<string, Record<string, Method>> = {
   http: {
@@ -153,27 +157,24 @@ const builtIn: Record<string, Record<string, Method>> = {
   },
 }
 
-export class Services {
-  private readonly own = new Map<string, Record<string, (...args: any[]) => unknown>>()
+const events: Record<string, Module> = {
+  app: {
+    addListener: (_: string, run: (state: string) => void) => AppState.addEventListener('change', run),
+  },
+  linking: {
+    addListener(_: string, run: (url: string) => void, first: boolean) {
+      if (first) Linking.getInitialURL().then((url) => url && run(url), () => {})
+      return Linking.addEventListener('url', ({ url }) => run(url))
+    },
+  },
+}
 
-  add(name: string, methods: Record<string, (...args: any[]) => unknown>): void {
-    this.own.set(name, methods)
-  }
-
-  call(module: string, method: string, json: string, answer: Answer): Stop | void {
-    try {
-      const args = json ? JSON.parse(json) : []
-      const fast = this.own.has(module) ? undefined : builtIn[module]?.[method]
-      if (fast) return fast(args, answer)
-      const target = this.own.get(module) ?? requireOptionalNativeModule<any>(module)
-      const run = target?.[method]
-      if (typeof run !== 'function') return answer(false, 404, `${module}.${method} is not in this app`)
-      Promise.resolve(run.apply(target, args)).then(
-        (value) => answer(true, 200, typeof value === 'string' ? value : JSON.stringify(value ?? null)),
-        (error) => answer(false, 0, text(error)),
-      )
-    } catch (error) {
-      answer(false, 0, text(error))
-    }
+export class Services extends Modules {
+  constructor() {
+    super({
+      name: 'this app',
+      builtIn: (module, method) => builtIn[module]?.[method],
+      find: (module) => events[module] ?? requireOptionalNativeModule<any>(module),
+    })
   }
 }

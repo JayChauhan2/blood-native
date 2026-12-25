@@ -1,0 +1,73 @@
+namespace native
+
+priv const LEAVE: u64 = 1
+priv const RETURN: u64 = 2
+priv const LINK: u64 = 3
+
+pub fn phone_key(what: u64) -> str { if what == LEAVE { "on_leave" } else if what == RETURN { "on_return" } else { "on_link" } }
+
+pub fn View.on_leave<Msg>(mut v: View<Msg>, move msg: Msg) { v.on_phone(LEAVE, move msg) }
+
+pub fn View.on_return<Msg>(mut v: View<Msg>, move msg: Msg) { v.on_phone(RETURN, move msg) }
+
+priv fn View.on_phone<Msg>(mut v: View<Msg>, what: u64, move msg: Msg) {
+    let i = v.task(phone_key(what), TASK_PHONE, what)
+    v.tasks[i].msg = v.keep(move msg)
+}
+
+pub fn View.on_link<Msg>(mut v: View<Msg>, send: |move str| -> Msg) {
+    let i = v.task(phone_key(LINK), TASK_PHONE, LINK)
+    if v.probing(v.tasks[i].id, P_REPLY) { v.reply = .Some(send(v.probe.text.clone())) }
+}
+
+pub fn Runtime.load<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move state: S) {
+    r.state = move state
+    r.loaded = true
+}
+
+pub fn Runtime.hear_phone<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, what: u64) {
+    if what == LINK && r.link_events == 0 { r.link_events = r.subscribe("linking", "url", "[${!r.loaded}]") }
+    if what != LINK && r.app_events == 0 { r.app_events = r.subscribe("app", "state", "[]") }
+}
+
+priv fn Runtime.subscribe<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, module: str, event: str, args: str) -> u32 {
+    r.token += 1
+    r.out.word(OP_SUBSCRIBE)
+    r.out.word(r.token)
+    r.out.str(module)
+    r.out.str(event)
+    r.out.str(args)
+    r.token
+}
+
+pub fn Runtime.app_moved<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, to: str, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
+    let away = to == "background"
+    if away == r.away { return }
+    r.away = away
+    let what = if away { LEAVE } else { RETURN }
+    for i in 0..r.view.tasks.len() {
+        if r.view.tasks[i].kind == TASK_PHONE && r.view.tasks[i].sig == what { r.dispatch(r.view.msgs[r.view.tasks[i].msg.to_u64()].clone(), on) }
+    }
+}
+
+pub fn Runtime.open_link<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    url: str,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    let link = app_link(url)
+    if link == "" { return }
+    for i in 0..r.view.tasks.len() {
+        if r.view.tasks[i].kind == TASK_PHONE && r.view.tasks[i].sig == LINK {
+            r.ask_view(Probe { id: r.view.tasks[i].id, kind: P_REPLY, trail: r.trail(r.view.tasks[i].parent), text: link.clone() }, draw, on)
+        }
+    }
+}
+
+priv fn app_link(url: str) -> str {
+    if !url.starts_with("exp://") && !url.starts_with("exps://") { return url.clone() }
+    let at = url.find("/--/") catch { _ => return "" }
+    let path = url[at + 4..url.len()]
+    if path.is_empty() { "" } else { "exp://$path" }
+}

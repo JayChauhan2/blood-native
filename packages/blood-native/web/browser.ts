@@ -1,15 +1,12 @@
 import type { Answer, Device, Insets, Measured, Stop, Subscription } from '../src/device'
+import { Modules, text, type Method, type Module } from '../src/modules'
 import type { Writer } from '../src/wire'
-
-type Method = (args: any[], answer: Answer) => Stop | void
 
 const SCALES = [2, 3, 4]
 
-const text = (error: unknown): string => String((error as Error)?.message ?? error)
-
 let question = 0
 
-const services: Record<string, Method> = {
+const builtIn: Record<string, Method> = {
   'http.fetch'([url, options], answer) {
     const abort = new AbortController()
     fetch(url, { ...options, signal: abort.signal })
@@ -92,6 +89,32 @@ const services: Record<string, Method> = {
   },
 }
 
+function follow(target: EventTarget, type: string, run: () => void): Subscription {
+  target.addEventListener(type, run)
+  return { remove: () => target.removeEventListener(type, run) }
+}
+
+const events: Record<string, Module> = {
+  app: {
+    addListener: (_: string, run: (state: string) => void) => follow(document, 'visibilitychange', () => run(document.hidden ? 'background' : 'active')),
+  },
+  linking: {
+    addListener(_: string, run: (url: string) => void, first: boolean) {
+      const read = (): void => {
+        if (location.hash.startsWith('#/')) run(`web://${location.hash.slice(2)}`)
+      }
+      if (first) read()
+      return follow(window, 'hashchange', read)
+    },
+  },
+}
+
+export const services = new Modules({
+  name: 'the browser preview',
+  builtIn: (module, method) => builtIn[`${module}.${method}`],
+  find: (module) => events[module],
+})
+
 export class Browser implements Device {
   readonly android = false
   private insets: Insets
@@ -161,12 +184,10 @@ export class Browser implements Device {
   }
 
   call(module: string, method: string, json: string, answer: Answer): Stop | void {
-    const run = services[`${module}.${method}`]
-    if (!run) return answer(false, 404, `${module}.${method} is not in the browser preview`)
-    try {
-      return run(json ? JSON.parse(json) : [], answer)
-    } catch (error) {
-      answer(false, 0, text(error))
-    }
+    return services.call(module, method, json, answer)
+  }
+
+  listen(module: string, event: string, json: string, answer: Answer): Stop | void {
+    return services.listen(module, event, json, answer)
   }
 }

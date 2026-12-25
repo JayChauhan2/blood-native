@@ -1,6 +1,6 @@
 namespace native
 
-priv fn View.task<Msg>(mut v: View<Msg>, key: str, kind: u32, sig: u64) -> u64 {
+pub fn View.task<Msg>(mut v: View<Msg>, key: str, kind: u32, sig: u64) -> u64 {
     let id = v.id(key)
     let parent = v.parent()
     v.tasks.push(Task { id, parent, sig, kind })
@@ -21,9 +21,13 @@ pub fn View.every<Msg>(mut v: View<Msg>, key: str, ms: f32, move msg: Msg) {
 
 pub fn View.on_open<Msg>(mut v: View<Msg>, move msg: Msg) { v.after("on_open", 0.0, move msg) }
 
-pub fn View.call<Msg>(mut v: View<Msg>, key: str, module: str, method: str, args: str, send: |move Reply| -> Msg) {
+pub fn View.call<Msg>(mut v: View<Msg>, key: str, module: str, method: str, args: str, send: |move Reply| -> Msg) { v.ask_module(key, TASK_CALL, module, method, args, send) }
+
+pub fn View.listen<Msg>(mut v: View<Msg>, key: str, module: str, event: str, args: str, send: |move Reply| -> Msg) { v.ask_module(key, TASK_LISTEN, module, event, args, send) }
+
+priv fn View.ask_module<Msg>(mut v: View<Msg>, key: str, kind: u32, module: str, method: str, args: str, send: |move Reply| -> Msg) {
     let sig = std.hash.fnv1a_from(std.hash.fnv1a_from(std.hash.fnv1a(module), method), args)
-    let i = v.task(key, TASK_CALL, sig)
+    let i = v.task(key, kind, sig)
     let id = v.tasks[i].id
     if v.probe.kind == P_NONE {
         v.tasks[i].module = module.clone()

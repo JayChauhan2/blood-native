@@ -6,14 +6,16 @@ interface Fake {
   width: number
   height: number
   bar?: string
-  listeners: { change: Listener[]; appearance: Listener[]; keyboard: Record<string, Listener[]>; back: Listener[] }
+  state: string
+  link: string | null
+  listeners: { change: Listener[]; appearance: Listener[]; keyboard: Record<string, Listener[]>; back: Listener[]; state: Listener[]; url: Listener[] }
   runnables: Record<string, Listener>
   opened: string[]
   alerts: any[][]
 }
 
-const listeners: Fake['listeners'] = { change: [], appearance: [], keyboard: {}, back: [] }
-export const fake: Fake = { os: 'ios', dark: false, width: 393, height: 852, listeners, runnables: {}, opened: [], alerts: [] }
+const listeners: Fake['listeners'] = { change: [], appearance: [], keyboard: {}, back: [], state: [], url: [] }
+export const fake: Fake = { os: 'ios', dark: false, width: 393, height: 852, state: 'active', link: null, listeners, runnables: {}, opened: [], alerts: [] }
 const subscribe = (list: Listener[], listener: Listener) => {
   list.push(listener)
   return { remove: () => void list.splice(list.indexOf(listener), 1) }
@@ -44,7 +46,24 @@ export const BackHandler = { addEventListener: (_: string, listener: Listener) =
 export const AppRegistry = { registerRunnable: (name: string, run: Listener) => void (fake.runnables[name] = run) }
 export const TurboModuleRegistry = { get: () => null }
 export const Alert = { alert: (...args: unknown[]) => void fake.alerts.push(args) }
-export const Linking = { openURL: async (url: string) => void fake.opened.push(url) }
+export const Linking = {
+  openURL: async (url: string) => void fake.opened.push(url),
+  getInitialURL: async () => fake.link,
+  addEventListener: (_: string, listener: Listener) => subscribe(listeners.url, listener),
+}
+export const AppState = {
+  get currentState() {
+    return fake.state
+  },
+  addEventListener: (_: string, listener: Listener) => subscribe(listeners.state, listener),
+}
+export const goTo = (state: string) => {
+  fake.state = state
+  for (const listener of [...listeners.state]) listener(state)
+}
+export const openLink = (url: string) => {
+  for (const listener of [...listeners.url]) listener({ url })
+}
 export const Share = { sharedAction: 'sharedAction', share: async () => ({ action: 'sharedAction' }) }
 export const Vibration = { vibrate() {} }
 export const StatusBar = { setBarStyle: (style: string) => void (fake.bar = style) }

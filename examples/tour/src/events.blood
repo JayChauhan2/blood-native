@@ -1,0 +1,41 @@
+namespace app
+
+const DROP: f32 = 220.0
+
+pub fn page_of(url: str) -> i64 {
+    let words = url.split("?")
+    for i in 0..PAGES.len() {
+        if words[0].ends_with("://${lower(PAGES[i])}") { return i.to_i64() }
+    }
+    -1
+}
+
+priv fn lower(name: str) -> str {
+    let out = std.bytes.Bytes.new()
+    for i in 0..name.len() { out.push_byte(name.byte(i) | 32) }
+    out.into_str_lossy()
+}
+
+pub fn events(s: State, mut v: native.View<Msg>, look: Look) {
+    v.listen("heart", "heart", "beat", "[]") { move r => .Beat(r.ok, r.body.clone()) }
+    let bottom = v.env.bottom + 12.0
+    v.col("page", native.Style { padding_bottom: bottom, ..PAGE }) { v =>
+        heading(mut v, look, "EVENTS", "What the phone says without being asked.")
+        v.col("stage", native.Style { flex: 1.0, align: .Center, justify: .Center }) { v =>
+            let size = if s.beat.is_empty() { 1.0 } else { v.spring_from("beat${s.beat}", 1.16, 1.0, native.BOUNCY) }
+            v.col("heart", native.Style { width: DROP, height: DROP, align: .Center, justify: .Center, scale: size }) { v =>
+                v.space("drop", native.Style { position: .Absolute, left: 0.0, top: 0.0, width: DROP, height: DROP, radius: DROP / 2.0, radius_top_left: 8.0, rotate: 45.0, background: look.blood, gradient_to: look.deep, gradient_angle: 135.0 })
+                v.text("count", if s.beat.is_empty() { "?" } else { s.beat }, native.Style { font: look.anton, font_size: 92.0, line_height: 124.0, color: native.WHITE, tabular: true })
+            }
+        }
+        line(mut v, "away", "AWAY", if s.trips == 0 { "Go home, then come back" } else { "${s.trips}×, last for ${s.away / 1000} s" }, look)
+        line(mut v, "link", "LINK", if s.link.is_empty() { "Open tour://events" } else { s.link.clone() }, look)
+    }
+}
+
+priv fn line(mut v: native.View<Msg>, key: str, name: str, words: str, look: Look) {
+    v.row(key, native.Style { height: ROW, gap: 14.0 }) { v =>
+        v.text("name", name, native.Style { width: 96.0, font: look.anton, font_size: 34.0, line_height: 46.0, color: look.ink })
+        v.lines("words", words, 1, native.Style { flex: 1.0, font_size: 18.0, line_height: 25.0, color: look.soft })
+    }
+}

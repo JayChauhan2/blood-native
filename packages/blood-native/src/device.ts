@@ -28,4 +28,5 @@ export interface Device {
   onBack(run: () => void): Subscription
   asset(name: string): unknown
   call(module: string, method: string, json: string, answer: Answer): Stop | void
+  listen(module: string, event: string, json: string, answer: Answer): Stop | void
 }

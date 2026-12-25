@@ -12,6 +12,11 @@ pub struct State {
     loud: bool = true
     late: bool = false
     depth: u64 = 1
+    beat: str = ""
+    link: str = ""
+    left: i64 = 0
+    away: i64 = 0
+    trips: u64 = 0
 }
 
 @derive(Eq)
@@ -31,9 +36,13 @@ pub enum Msg {
     Fine
     Deeper
     Buzz(native.Haptic)
+    Beat(bool, str)
+    Link(str)
+    Leave
+    Return
 }
 
-pub const PAGES: [str; 6] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS"]
+pub const PAGES: [str; 7] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS"]
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
@@ -66,6 +75,18 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Fine => { s.sheet = false }
         .Deeper => { s.depth += 1 }
         .Buzz(kind) => { cmds.haptic(kind) }
+        .Beat(ok, count) => { s.beat = if ok { count } else { "" } }
+        .Link(url) => {
+            let page = page_of(url)
+            if page >= 0 { cmds.send(.Open(page)) }
+            s.sheet = false
+            s.link = move url
+        }
+        .Leave => { s.left = cmds.time() }
+        .Return => {
+            s.away = cmds.time() - s.left
+            s.trips += 1
+        }
     }
 }
 
@@ -75,6 +96,9 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
         return
     }
     let look = Look.of(mut v)
+    v.on_link { move url => .Link(move url) }
+    v.on_leave(.Leave)
+    v.on_return(.Return)
     v.stack("nav") { v =>
         v.screen("home", native.Screen { header: false, background: look.paper }) { v => home(mut v, look) }
         if s.open < 0 { return }
@@ -88,6 +112,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 2 => sheets(mut v, look)
                 3 => style(s, mut v, look)
                 4 => screens(1, mut v, look)
+                6 => events(s, mut v, look)
                 _ => haptics(mut v, look)
             }
         }

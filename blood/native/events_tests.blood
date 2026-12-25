@@ -1,0 +1,207 @@
+namespace native
+
+@derive(Eq)
+enum PhoneMsg { Beat(bool, str), Link(str), Left, Back, Off, Other }
+
+@derive(Eq)
+struct PhoneState {
+    on: bool = true
+    args: str = "[]"
+    heard: Vec<str> = []
+}
+
+priv fn draw_phone(s: PhoneState, mut v: View<PhoneMsg>) {
+    v.button("off", "Off", .Off, Style {})
+    v.button("other", "Other", .Other, Style {})
+    if !s.on { return }
+    v.listen("beat", "heart", "beat", s.args) { move r => .Beat(r.ok, r.body.clone()) }
+    v.on_link { move url => .Link(move url) }
+    v.on_leave(.Left)
+    v.on_return(.Back)
+}
+
+priv fn on_phone(mut s: PhoneState, move msg: PhoneMsg, mut _: Cmds<PhoneMsg>) {
+    match move msg {
+        .Beat(ok, body) => s.heard.push(if ok { "beat $body" } else { "no beat: $body" })
+        .Link(url) => s.heard.push("link $url")
+        .Left => s.heard.push("left")
+        .Back => s.heard.push("back")
+        .Off => { s.on = !s.on }
+        .Other => { s.args = "[2]" }
+    }
+}
+
+priv fn open_phone() -> Test<PhoneState, PhoneMsg> { Test.open<PhoneState, PhoneMsg>(PhoneState {}, draw_phone, on_phone) }
+
+test "a message comes for every event of the module" {
+    let t = open_phone()
+    t.emit("heart", "beat", "{\"rate\":61}")
+    t.emit("heart", "beat", "{\"rate\":64}")
+    t.emit("heart", "rest", "1")
+    t.emit("lungs", "beat", "2")
+    assert t.app.state.heard == ["beat {\"rate\":61}", "beat {\"rate\":64}"]
+}
+
+test "nothing is heard after the view is gone, and again when it is back" {
+    let t = open_phone()
+    t.tap("off")
+    t.emit("heart", "beat", "1")
+    assert t.app.state.heard.is_empty()
+    t.tap("off")
+    t.emit("heart", "beat", "2")
+    assert t.app.state.heard == ["beat 2"]
+}
+
+test "other arguments end one subscription and start another" {
+    let t = open_phone()
+    assert t.screen.subscriptions[0].args == "[]"
+    let first = t.screen.subscriptions[0].token
+    t.tap("other")
+    assert t.screen.subscriptions.len() == 3
+    for s in t.screen.subscriptions { assert s.token != first }
+    t.emit("heart", "beat", "1")
+    assert t.app.state.heard == ["beat 1"]
+}
+
+test "a module that is not in the app answers once" {
+    let t = open_phone()
+    t.reply("heart", 404, "heart.addListener is not in this app")
+    t.emit("heart", "beat", "1")
+    t.tap("other")
+    assert t.app.state.heard == ["no beat: heart.addListener is not in this app"]
+}
+
+test "leaving and coming back are one message each" {
+    let t = open_phone()
+    t.come_back()
+    t.leave()
+    t.leave()
+    t.come_back()
+    t.come_back()
+    assert t.app.state.heard == ["left", "back"]
+}
+
+test "something that only lies over the app is not leaving" {
+    let t = open_phone()
+    t.emit("app", "state", "inactive")
+    t.emit("app", "state", "active")
+    assert t.app.state.heard.is_empty()
+    t.emit("app", "state", "inactive")
+    t.emit("app", "state", "background")
+    t.emit("app", "state", "inactive")
+    t.emit("app", "state", "active")
+    assert t.app.state.heard == ["left", "back"]
+}
+
+test "coming back is known even if nothing was drawn for it on the way out" {
+    let t = open_phone()
+    t.tap("off")
+    t.leave()
+    assert t.app.state.heard.is_empty()
+    t.tap("off")
+    t.come_back()
+    assert t.app.state.heard == ["back"]
+}
+
+test "a link reaches the app as it is" {
+    let t = open_phone()
+    t.open_link("tour://people/3?from=mail")
+    t.open_link("https://example.com/--/people/3")
+    assert t.app.state.heard == ["link tour://people/3?from=mail", "link https://example.com/--/people/3"]
+}
+
+test "Expo Go's own link is no link of the app, but the path in it is" {
+    let t = open_phone()
+    for url in ["exp://192.168.1.5:8081", "exp://192.168.1.5:8081/", "exp://192.168.1.5:8081/--/", "exp://u.expo.dev/1?channel-name=main"] { t.open_link(url) }
+    assert t.app.state.heard.is_empty()
+    t.open_link("exp://192.168.1.5:8081/--/people/3?from=mail")
+    t.open_link("exps://u.expo.dev/1/--/people/4")
+    assert t.app.state.heard == ["link exp://people/3?from=mail", "link exp://people/4"]
+}
+
+test "a phone without links sends none" {
+    let t = open_phone()
+    t.reply("linking", 404, "linking.addListener is not in this app")
+    t.reply("app", 404, "active")
+    assert t.app.state.heard.is_empty()
+}
+
+priv fn links_of(t: Test<PhoneState, PhoneMsg>) -> Vec<str> {
+    let out: Vec<str> = []
+    for s in t.screen.subscriptions {
+        if s.module == "linking" { out.push(s.args.clone()) }
+    }
+    out
+}
+
+test "the link that started the app is asked for once" {
+    let t = open_phone()
+    assert links_of(t) == ["[true]"]
+    t.tap("off")
+    t.tap("off")
+    assert links_of(t) == ["[true]"]
+}
+
+test "an app that goes on after a reload does not ask for it again" {
+    let t = Test<PhoneState, PhoneMsg> { app: Runtime.new<PhoneState, PhoneMsg>(PhoneState {}), draw: draw_phone, on: on_phone, screen: Mirror {} }
+    t.app.load(PhoneState { heard: ["before"] })
+    let w = Wire {}
+    w.word(EV_START)
+    Env {}.write(mut w)
+    t.feed(w)
+    assert links_of(t) == ["[false]"]
+    assert t.app.state.heard == ["before"]
+}
+
+priv fn draw_two_places(_: PhoneState, mut v: View<PhoneMsg>) {
+    v.on_leave(.Left)
+    v.on_link { move url => .Link(move url) }
+    v.col("page", Style {}) { v =>
+        v.on_leave(.Off)
+        v.on_link { move url => .Link("page ${move url}") }
+    }
+}
+
+test "every place that draws it hears it, over one subscription" {
+    let t = Test.open<PhoneState, PhoneMsg>(PhoneState {}, draw_two_places, on_phone)
+    assert t.screen.subscriptions.len() == 2
+    t.open_link("tour://a")
+    t.leave()
+    assert t.app.state.heard == ["link tour://a", "link page tour://a", "left"]
+    assert !t.app.state.on
+}
+
+priv fn draw_nothing(_: PhoneState, mut v: View<PhoneMsg>) { v.label("Quiet") }
+
+test "an app that asks for none of it is not subscribed" {
+    let t = Test.open<PhoneState, PhoneMsg>(PhoneState {}, draw_nothing, on_phone)
+    assert t.screen.subscriptions.is_empty()
+    t.leave()
+    t.come_back()
+    t.open_link("tour://a")
+    assert t.app.state.heard.is_empty()
+}
+
+priv fn draw_same_listeners(_: PhoneState, mut v: View<PhoneMsg>) {
+    v.listen("beat", "heart", "beat", "[]") { move _ => .Off }
+    v.listen("beat", "lungs", "breath", "[]") { move _ => .Off }
+}
+
+priv fn draw_leave_twice(_: PhoneState, mut v: View<PhoneMsg>) {
+    v.on_leave(.Left)
+    v.on_leave(.Off)
+}
+
+priv fn same_phone_key(draw: fn(PhoneState, mut View<PhoneMsg>) -> ()) -> str {
+    let t = Test<PhoneState, PhoneMsg> { app: Runtime.new<PhoneState, PhoneMsg>(PhoneState {}), draw, on: on_phone, screen: Mirror {} }
+    let w = Wire {}
+    w.word(EV_START)
+    Env {}.write(mut w)
+    t.step(w)
+    t.same_key()
+}
+
+test "the same key is found here too" {
+    assert same_phone_key(draw_same_listeners) == "heart.beat [] and lungs.breath [] have the same key"
+    assert same_phone_key(draw_leave_twice) == "on_leave and on_leave have the same key"
+}

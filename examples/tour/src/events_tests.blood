@@ -1,0 +1,49 @@
+namespace app
+
+priv fn on_page() -> native.Test<State, Msg> {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("fonts", 200, "")
+    t.open_link("tour://events")
+    t
+}
+
+test "a link opens its page, from anywhere" {
+    let t = on_page()
+    assert t.text("nav/page/page/heading") == "EVENTS"
+    assert t.text("nav/page/page/link/words") == "tour://events"
+    t.open_link("exp://192.168.1.5:8081/--/screens?from=mail")
+    assert t.text("nav/page/page/stage/depth") == "1"
+    t.open_link("tour://nowhere")
+    assert t.text("nav/page/page/stage/depth") == "1"
+}
+
+test "every beat is heard while the page is open" {
+    let t = on_page()
+    assert t.text("nav/page/page/stage/heart/count") == "?"
+    t.emit("heart", "beat", "1")
+    t.emit("heart", "beat", "2")
+    assert t.text("nav/page/page/stage/heart/count") == "2"
+    t.back()
+    t.emit("heart", "beat", "3")
+    assert t.app.state.beat == "2"
+}
+
+test "an app without a heart says so" {
+    let t = on_page()
+    t.reply("heart", 404, "")
+    assert t.text("nav/page/page/stage/heart/count") == "?"
+}
+
+test "the page knows how long you were away" {
+    let t = on_page()
+    t.leave()
+    t.wait(12_000.0)
+    t.come_back()
+    assert t.text("nav/page/page/away/words") == "1×, last for 12 s"
+    t.back()
+    t.leave()
+    t.wait(3000.0)
+    t.open_link("tour://events")
+    t.come_back()
+    assert t.text("nav/page/page/away/words") == "2×, last for 3 s"
+}

@@ -21,6 +21,7 @@ enum Op {
   Cancel,
   Measure,
   Back,
+  Subscribe = 23,
 }
 
 const REORDER = 256
@@ -200,8 +201,9 @@ export class Host {
     this.flush()
   }
 
-  private reply(token: number, ok: boolean, status: number, body: string): void {
-    if (this.stopped || !this.calls.delete(token)) return
+  private reply(token: number, ok: boolean, status: number, body: string, more = false): void {
+    if (this.stopped || !this.calls.has(token)) return
+    if (!more) this.calls.delete(token)
     this.input.word(Ev.Reply)
     this.input.word(token)
     this.input.word(ok ? 1 : 0)
@@ -449,6 +451,13 @@ export class Host {
             else if (!this.stopped && !ok && status !== 200) console.warn(`Blood Native: ${module}.${method} failed: ${body}`)
           })
           if (stop && this.calls.has(token)) this.calls.set(token, stop)
+          break
+        }
+        case Op.Subscribe: {
+          const token = out.word()
+          this.calls.set(token, null)
+          const stop = this.device.listen(out.str(), out.str(), out.str(), (ok, status, body) => this.reply(token, ok, status, body, ok))
+          if (stop) this.calls.set(token, stop)
           break
         }
         case Op.Cancel: {

@@ -26,7 +26,7 @@ The host keeps an array of Fabric nodes by number and knows nothing about the ap
 
 ### Text and answers
 
-A tap sends a message that was already made while drawing. A typed text can't be made ahead, so `v.field` takes a closure. When text arrives, `draw` runs once more in a mode where it only looks for that field and calls its closure. Branches that don't lead to the field are skipped. Answers from `v.fetch` and `v.call` work the same way. This is why `draw` must only read.
+A tap sends a message that was already made while drawing. A typed text can't be made ahead, so `v.field` takes a closure. When text arrives, `draw` runs once more in a mode where it only looks for that field and calls its closure. Branches that don't lead to the field are skipped. Answers from `v.fetch` and `v.call`, the events of `v.listen` and the links of `v.on_link` work the same way. This is why `draw` must only read.
 
 ### Fields and switches
 
@@ -66,6 +66,9 @@ The app says the same thing for both. These differences are handled in Blood, so
 - **The status bar.** On Android every screen says if its icons are light or dark, because each new screen sets them again. On iOS a screen may do that only if `Info.plist` allows it. Expo Go's doesn't, and shows an error. So there the host sets the icons for the whole app.
 - **Screen readers.** VoiceOver skips a text whose paragraph isn't marked `accessible`. React Native's `Text` does that in JavaScript, so here Blood does.
 - **`cmds.animate()` and screens.** React Native's layout animation also fades out whatever leaves the tree, and holds it back until it is gone. A sheet that closes in that step would turn blank first and slide away after. So the step tells the host if a screen comes or goes, and the host leaves that part of the animation out.
+- **Leaving the app.** iOS says `inactive` while something lies over the app, such as Control Center, and `background` when the app is out of sight. That includes the notification center, once it covers the screen. Android has no `inactive`. It says `background` as soon as another activity is in front, such as the share sheet, and nothing for the notifications. Blood counts only `background`, and remembers that the app is away. So it subscribes the first time a view asks and stays subscribed.
+- **Saving on the way out.** In the background a `setTimeout` stands still on Android, and iOS may stop the whole app. So the host writes a waiting save when the app changes its state, and a save that comes in the background at once. `write` of `expo-file-system` is asynchronous and would be too late, so the host uses `writeSync`.
+- **Links in Expo Go.** Expo Go is opened by a link itself, `exp://host:port`, and the app's part comes after `/--/`. Blood hands over that part in the form a real build has, and nothing when there is none.
 
 ## Speed
 

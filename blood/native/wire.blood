@@ -17,6 +17,7 @@ pub const OP_CALL: u32 = 14
 pub const OP_CANCEL: u32 = 15
 pub const OP_MEASURE: u32 = 16
 pub const OP_BACK: u32 = 17
+pub const OP_SUBSCRIBE: u32 = 23
 
 pub const REORDER: u32 = 256
 

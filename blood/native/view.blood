@@ -58,6 +58,8 @@ pub struct Task {
 pub const TASK_AFTER: u32 = 1
 pub const TASK_EVERY: u32 = 2
 pub const TASK_CALL: u32 = 3
+pub const TASK_LISTEN: u32 = 7
+pub const TASK_PHONE: u32 = 8
 
 pub struct Reply {
     pub ok: bool
