@@ -371,6 +371,7 @@ test "text alignment reaches the phone" {
     assert t.prop("lines/center", "textAlign") == "center"
     assert t.prop("lines/right", "textAlign") == "right"
     assert t.prop("lines/justify", "textAlign") == "justify"
+    assert t.has("lines/auto")
     assert t.prop("lines/auto", "textAlign") == ""
 }
 
