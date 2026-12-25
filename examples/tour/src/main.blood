@@ -17,6 +17,9 @@ pub struct State {
     left: i64 = 0
     away: i64 = 0
     trips: u64 = 0
+    playing: bool = false
+    video_ready: bool = false
+    video_missing: bool = false
 }
 
 @derive(Eq)
@@ -40,9 +43,12 @@ pub enum Msg {
     Link(str)
     Leave
     Return
+    Play
+    VideoReady
+    VideoMissing
 }
 
-pub const PAGES: [str; 7] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS"]
+pub const PAGES: [str; 8] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO"]
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
@@ -50,6 +56,8 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
         .Open(page) => {
             s.open = page
             s.depth = 1
+            s.playing = false
+            s.video_ready = false
         }
         .Close => { if s.depth > 1 { s.depth -= 1 } else { s.open = -1 } }
         .Motion(i) => {
@@ -87,6 +95,16 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.away = cmds.time() - s.left
             s.trips += 1
         }
+        .Play => {
+            s.playing = !s.playing
+            cmds.view_call(VIDEO, if s.playing { "player.play" } else { "player.pause" }, "[]")
+        }
+        .VideoReady => {
+            s.video_ready = true
+            cmds.view_call(VIDEO, "player.loop", "[true]")
+            if s.playing { cmds.view_call(VIDEO, "player.play", "[]") }
+        }
+        .VideoMissing => { s.video_missing = true }
     }
 }
 
@@ -113,6 +131,7 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 3 => style(s, mut v, look)
                 4 => screens(1, mut v, look)
                 6 => events(s, mut v, look)
+                7 => video(s, mut v, look)
                 _ => haptics(mut v, look)
             }
         }

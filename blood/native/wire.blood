@@ -17,6 +17,8 @@ pub const OP_CALL: u32 = 14
 pub const OP_CANCEL: u32 = 15
 pub const OP_MEASURE: u32 = 16
 pub const OP_BACK: u32 = 17
+pub const OP_FOREIGN: u32 = 19
+pub const OP_VIEW_CALL: u32 = 20
 pub const OP_SUBSCRIBE: u32 = 23
 
 pub const REORDER: u32 = 256
@@ -44,6 +46,8 @@ pub const T_COLORS: u32 = 15
 pub const T_BRUSH_NONE: u32 = 16
 pub const T_BRUSH_CURRENT: u32 = 17
 pub const T_BRUSH: u32 = 18
+pub const T_PICTURE: u32 = 20
+pub const T_OBJECT: u32 = 21
 
 pub struct Wire { pub words: Vec<u32> = [] }
 

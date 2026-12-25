@@ -1,5 +1,6 @@
-import { AccessibilityInfo, Appearance, BackHandler, Dimensions, Image, Keyboard, PixelRatio, Platform } from 'react-native'
-import type { Answer, Device, Insets, Measured, Stop, Subscription } from './device'
+import { requireOptionalNativeModule } from 'expo'
+import { AccessibilityInfo, Appearance, BackHandler, Dimensions, Image, Keyboard, PixelRatio, Platform, UIManager } from 'react-native'
+import type { Answer, Device, FoundView, Insets, Measured, Stop, Subscription } from './device'
 import type { Services } from './services'
 import type { Writer } from './wire'
 
@@ -18,6 +19,7 @@ export class Phone implements Device {
   private calm = false
   private frame: { width: number; height: number } | null = null
   private subscriptions: Subscription[] = []
+  private readonly missing = new Set<string>()
   assets: Record<string, number> = {}
 
   constructor(private readonly services: Services) {}
@@ -29,6 +31,33 @@ export class Phone implements Device {
       return []
     }
     return [Image.resolveAssetSource(id)]
+  }
+
+  view(name: string): FoundView | null {
+    const [module, view] = name.split('.')
+    const { expo } = globalThis as any
+    if (expo?.getViewConfig?.(module, view)) {
+      const full = view ? `${module}_${view}` : module
+      const app = expo.__expo_app_identifier__
+      const functions = requireOptionalNativeModule<any>(module)?.ViewPrototypes?.[full] ?? {}
+      return { view: `ViewManagerAdapter_${full}${app ? `_${app}` : ''}`, functions }
+    }
+    if (!name.startsWith('ViewManagerAdapter_') && UIManager.hasViewManagerConfig(name)) return { view: name }
+    if (!this.missing.has(name)) console.warn(`Blood Native: the view ${name} is not in this app.`)
+    this.missing.add(name)
+    return null
+  }
+
+  object(json: string): unknown {
+    try {
+      const [module, kind, args] = JSON.parse(json)
+      const Kind = requireOptionalNativeModule<any>(module)?.[kind]
+      if (Kind) return new Kind(...args)
+      console.warn(`Blood Native: ${module}.${kind} is not in this app.`)
+    } catch (error) {
+      console.warn(`Blood Native: ${json} failed: ${(error as Error).message}`)
+    }
+    return null
   }
 
   call(module: string, method: string, json: string, answer: Answer): Stop | void {

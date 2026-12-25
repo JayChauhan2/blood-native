@@ -1,0 +1,41 @@
+namespace app
+
+priv fn at_video() -> native.Test<State, Msg> {
+    let t = native.Test.open<State, Msg>(State {}, draw, on)
+    t.reply("fonts", 200, "")
+    for i in 0..PAGES.len() { if PAGES[i] == "VIDEO" { t.tap("nav/home/page/$i") } }
+    t
+}
+
+test "the video plays and pauses once its first frame is there" {
+    let t = at_video()
+    assert t.prop(VIDEO, "contentFit") == "cover"
+    assert t.prop(VIDEO, "player").contains("flower.mp4")
+    assert !t.has("nav/page/page/play")
+    t.view_event(VIDEO, "onFirstFrameRender", "{}")
+    assert t.screen.commands[0].ends_with("player.loop [true]")
+    t.tap("nav/page/page/play")
+    assert t.text("nav/page/page/play") == "Pause"
+    assert t.screen.commands[1].ends_with("player.play []")
+    t.tap("nav/page/page/play")
+    assert t.text("nav/page/page/play") == "Play"
+    assert t.screen.commands[2].ends_with("player.pause []")
+}
+
+test "a playing video goes on when a reload brings a new player" {
+    let t = at_video()
+    t.view_event(VIDEO, "onFirstFrameRender", "{}")
+    t.tap("nav/page/page/play")
+    let sent = t.screen.commands.len()
+    t.view_event(VIDEO, "onFirstFrameRender", "{}")
+    assert t.screen.commands.len() == sent + 2
+    assert t.screen.commands[sent + 1].ends_with("player.play []")
+}
+
+test "an app without the player says so" {
+    let t = at_video()
+    t.view_event(VIDEO, "onMissing", "{}")
+    assert !t.has(VIDEO)
+    assert t.text("nav/page/page/stage/missing").contains("expo-video")
+    assert !t.has("nav/page/page/play")
+}

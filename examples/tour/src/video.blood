@@ -1,0 +1,23 @@
+namespace app
+
+pub const VIDEO: str = "nav/page/page/stage/video"
+const FLOWER: str = "[{\"uri\":\"https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4\"},false]"
+
+pub fn video(s: State, mut v: native.View<Msg>, look: Look) {
+    let bottom = v.env.bottom + 12.0
+    v.col("page", native.Style { padding_bottom: bottom, ..PAGE }) { v =>
+        heading(mut v, look, "VIDEO", "A player from another library, asked for by its name.")
+        v.col("stage", native.Style { flex: 1.0, justify: .Center }) { v =>
+            if s.video_missing {
+                v.text("missing", "This app was built without expo-video. Expo Go has it.", native.Style { font_size: 18.0, line_height: 25.0, color: look.ink, text_align: .Center })
+                return
+            }
+            v.native("video", "ExpoVideo", "{\"contentFit\":\"cover\",\"nativeControls\":false}", native.Style { aspect: 16.0 / 9.0, radius: 28.0, overflow: .Hidden, background: look.deep }) { v =>
+                v.prop_object("player", "ExpoVideo", "VideoPlayer", FLOWER)
+                v.on_event("onFirstFrameRender") { move _ => .VideoReady }
+                v.on_event("onMissing") { move _ => .VideoMissing }
+            }
+        }
+        if s.video_ready { v.button("play", if s.playing { "Pause" } else { "Play" }, .Play, look.button()) }
+    }
+}

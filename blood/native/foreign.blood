@@ -1,0 +1,55 @@
+namespace native
+
+pub struct Event { pub body: str }
+
+pub fn View.native<Msg>(mut v: View<Msg>, key: str, name: str, props: str, s: Style, body: |mut View<Msg>| -> ()) {
+    let view = v.name(name)
+    let i = v.begin(key, view, s)
+    defer v.close()
+    v.tree.nodes[i.to_u64()].flags |= F_FOREIGN
+    if props.len() > 0 { v.spread(i, props) catch { bad => v.problem = "$name: ${bad.format()} of its props" } }
+    if !v.skips() { body(mut v) }
+}
+
+priv fn View.spread<Msg>(mut v: View<Msg>, node: u32, props: str) fails { std.json.Bad } {
+    let at = std.json.Cursor.new(props)
+    while at.next_field()? is .Some(prop) {
+        let key = v.name(text_of(prop.key_raw))
+        if prop.value.kind()? is .Str {
+            v.set_str(node, key, prop.value.as_str()?)
+        } else {
+            v.set_json(node, key, text_of(prop.value.raw()?))
+        }
+    }
+}
+
+priv fn text_of(bytes: [u8]) -> str { std.bytes.to_str(bytes) catch { _ => "" } }
+
+pub fn View.prop_color<Msg>(mut v: View<Msg>, name: str, color: Color) {
+    let key = v.name(name)
+    v.set_color(v.parent(), key, color)
+}
+
+pub fn View.prop_image<Msg>(mut v: View<Msg>, name: str, url: str) {
+    let key = v.name(name)
+    if url.starts_with("asset:") {
+        v.set_picture(v.parent(), key, url[6..url.len()])
+    } else {
+        let link = quoted(url)
+        v.set_json(v.parent(), key, "{\"uri\":$link}")
+    }
+}
+
+pub fn View.prop_object<Msg>(mut v: View<Msg>, name: str, module: str, kind: str, args: str) {
+    let key = v.name(name)
+    v.set_object(v.parent(), key, "[${quoted(module)},${quoted(kind)},$args]")
+}
+
+pub fn View.on_event<Msg>(mut v: View<Msg>, name: str, send: |move Event| -> Msg) {
+    let node = v.parent()
+    let key = v.name(name)
+    v.set_bool(node, key, true)
+    if v.probing(v.parent_id(), P_EVENT) && v.probe.status == key {
+        v.reply = .Some(send(Event { body: v.probe.text.clone() }))
+    }
+}

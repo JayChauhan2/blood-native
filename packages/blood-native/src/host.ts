@@ -1,6 +1,7 @@
 import type { Device, Stop, Subscription } from './device'
 import type { Engine } from './engine'
 import { Handle, nextTag, openFabric, type Fabric, type FabricNode } from './fabric'
+import { Foreign } from './foreign'
 import { Output, Writer } from './wire'
 
 enum Op {
@@ -21,6 +22,8 @@ enum Op {
   Cancel,
   Measure,
   Back,
+  Foreign = 19,
+  ViewCall,
   Subscribe = 23,
 }
 
@@ -51,6 +54,8 @@ enum Kind {
   BrushNone,
   BrushCurrent,
   Brush,
+  Picture = 20,
+  Object,
 }
 
 enum Ev {
@@ -63,6 +68,7 @@ enum Ev {
   Reply,
   Redraw,
   Back,
+  Foreign = 11,
 }
 
 export interface Stats {
@@ -86,6 +92,7 @@ export class Host {
   private names: string[] = []
   private nodes: (FabricNode | undefined)[] = []
   private handles: (Handle | undefined)[] = []
+  private foreign = new Map<number, Foreign>()
   private listening = new Map<string, { name: number; fields: string[][] }>()
   private timers = new Map<number, ReturnType<typeof setTimeout>>()
   private calls = new Map<number, Stop | null>()
@@ -125,6 +132,7 @@ export class Host {
     this.timers.clear()
     for (const stop of this.calls.values()) stop?.()
     this.calls.clear()
+    for (const foreign of this.foreign.values()) foreign.close()
     this.back?.remove()
     this.back = null
     this.device.unwatch()
@@ -165,6 +173,12 @@ export class Host {
 
   private readonly receive = (slot: number, type: string, event: Record<string, unknown>): void => {
     if (this.stopped) return
+    const foreign = this.foreign.get(slot)
+    if (foreign) {
+      const name = foreign.event(type)
+      if (name !== undefined) this.tell(name, slot, event)
+      if (!type.startsWith('topTouch')) return
+    }
     if (type === 'topInsetsChange') this.device.measured(event as never)
     const listener = this.listening.get(type)
     if (!listener) return
@@ -192,6 +206,14 @@ export class Host {
     this.flush()
   }
 
+  private tell(name: number, slot: number, event: Record<string, unknown>): void {
+    this.input.word(Ev.Foreign)
+    this.input.word(name)
+    this.input.word(slot)
+    this.input.str(JSON.stringify(event))
+    this.flush()
+  }
+
   private readonly frame = (): void => {
     if (this.stopped) return
     const time = now()
@@ -216,13 +238,15 @@ export class Host {
     return this.device.android ? argb | 0 : argb >>> 0
   }
 
-  private props(out: Output): Record<string, unknown> {
+  private props(out: Output, foreign?: Foreign): Record<string, unknown> {
     const props: Record<string, unknown> = {}
     const count = out.word()
     for (let i = 0; i < count; i++) {
       const head = out.word()
       const key = this.names[head & 0xffff]
-      props[key] = this.value(out, head >>> 16)
+      const kind = head >>> 16
+      const value = this.value(out, kind)
+      props[key] = foreign ? foreign.prop(key, head & 0xffff, value, kind === Kind.Object) : value
     }
     return props
   }
@@ -236,6 +260,7 @@ export class Host {
       case Kind.False:
         return false
       case Kind.Str:
+      case Kind.Object:
         return out.str()
       case Kind.Color:
         return this.color(out.word())
@@ -285,6 +310,8 @@ export class Host {
       }
       case Kind.Asset:
         return this.device.asset(out.str())
+      case Kind.Picture:
+        return (this.device.asset(out.str()) as object[])[0] ?? null
       case Kind.Colors:
         return [this.color(out.word())]
       case Kind.BrushNone:
@@ -341,7 +368,7 @@ export class Host {
         }
         case Op.Props: {
           const slot = out.word()
-          nodes[slot] = fabric.cloneNodeWithNewProps(nodes[slot]!, this.props(out))
+          nodes[slot] = fabric.cloneNodeWithNewProps(nodes[slot]!, this.props(out, this.foreign.get(slot)))
           break
         }
         case Op.Children: {
@@ -358,7 +385,7 @@ export class Host {
         }
         case Op.Both: {
           const slot = out.word()
-          const props = this.props(out)
+          const props = this.props(out, this.foreign.get(slot))
           const children = this.children(out)
           if (head & REORDER) {
             const node = fabric.cloneNodeWithNewChildrenAndProps(nodes[slot]!, [], props)
@@ -383,6 +410,8 @@ export class Host {
           nodes[slot] = undefined
           if (this.handles[slot]) this.handles[slot].alive = false
           this.handles[slot] = undefined
+          this.foreign.get(slot)?.close()
+          this.foreign.delete(slot)
           break
         }
         case Op.Listen: {
@@ -489,6 +518,26 @@ export class Host {
               })
             : null
           break
+        case Op.Foreign: {
+          const slot = out.word()
+          const tag = nextTag()
+          const foreign = new Foreign(this.names[out.word()], tag, this.device)
+          const handle = new Handle(slot, this.receive)
+          this.foreign.set(slot, foreign)
+          this.handles[slot] = handle
+          const node = fabric.createNode(tag, foreign.view, this.rootTag, this.props(out, foreign), handle)
+          for (const child of this.children(out)) fabric.appendChild(node, child)
+          nodes[slot] = node
+          if (foreign.missing) this.receive(slot, 'topMissing', {})
+          break
+        }
+        case Op.ViewCall: {
+          const slot = out.word()
+          const name = out.str()
+          const args = out.str()
+          void this.foreign.get(slot)?.call(name, args, (list) => fabric.dispatchCommand(nodes[slot]!, name, list))
+          break
+        }
         default:
           throw new Error(`Blood Native: unknown operation ${op} at word ${out.at}.`)
       }

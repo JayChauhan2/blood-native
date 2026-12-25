@@ -13,6 +13,7 @@ pub const P_FLAG: u32 = 2
 pub const P_REPLY: u32 = 3
 pub const P_NUM: u32 = 4
 pub const P_POINT: u32 = 5
+pub const P_EVENT: u32 = 7
 
 pub struct Probe {
     id: Id = Id {}
@@ -89,7 +90,8 @@ pub struct View<Msg> {
     pull: Pull = Pull {}
     bar: StatusBar = .Auto
     top_bar: Option<StatusBar> = .None
-    fonts: Vec<str> = []
+    names: Vec<str> = []
+    problem: str = ""
     now: i64 = 0
     offset: i64 = 0
 }
@@ -109,6 +111,7 @@ pub fn View.start<Msg>(mut v: View<Msg>, env: Env) {
     v.pull = Pull {}
     v.bar = .Auto
     v.top_bar = .None
+    v.problem = ""
     v.turn += 1
     v.tree.nodes.push(Node { id: ROOT, scope: ROOT, view: V_ROOT, parent: NONE, style: Style { height_pct: 100.0, background: v.paper() } })
     v.open.push(0)
@@ -135,12 +138,14 @@ pub enum StatusBar { Auto, Light, Dark }
 
 pub fn View.status_bar<Msg>(mut v: View<Msg>, style: StatusBar) { v.bar = style }
 
-pub fn View.font<Msg>(mut v: View<Msg>, family: str) -> Font {
-    for i in 0..v.fonts.len() {
-        if v.fonts[i] == family { return .Named(i.to_u32()) }
+pub fn View.font<Msg>(mut v: View<Msg>, family: str) -> Font { .Named(v.name(family) - NAME_COUNT) }
+
+pub fn View.name<Msg>(mut v: View<Msg>, text: str) -> u32 {
+    for i in 0..v.names.len() {
+        if v.names[i] == text { return NAME_COUNT + i.to_u32() }
     }
-    v.fonts.push(family.clone())
-    .Named(v.fonts.len().to_u32() - 1)
+    v.names.push(text.clone())
+    NAME_COUNT + v.names.len().to_u32() - 1
 }
 
 pub fn View.parent<Msg>(v: View<Msg>) -> u32 { v.open[v.open.len() - 1] }
@@ -250,6 +255,10 @@ pub fn View.set_str<Msg>(mut v: View<Msg>, node: u32, key: u32, value: str) { v.
 pub fn View.set_json<Msg>(mut v: View<Msg>, node: u32, key: u32, value: str) { v.set_text(node, key, T_JSON, value) }
 
 pub fn View.set_asset<Msg>(mut v: View<Msg>, node: u32, key: u32, name: str) { v.set_text(node, key, T_ASSET, name) }
+
+pub fn View.set_picture<Msg>(mut v: View<Msg>, node: u32, key: u32, name: str) { v.set_text(node, key, T_PICTURE, name) }
+
+pub fn View.set_object<Msg>(mut v: View<Msg>, node: u32, key: u32, value: str) { v.set_text(node, key, T_OBJECT, value) }
 
 pub fn View.set_colors<Msg>(mut v: View<Msg>, node: u32, key: u32, value: Color) { v.attr(node, key, T_COLORS, value.argb) }
 

@@ -1,0 +1,188 @@
+namespace native
+
+@derive(Eq)
+enum MapMsg { Pressed(str), Marked(str), Zoom, Plain, Leave, Return, Fly, Missing }
+
+struct MapState {
+    zoom: u32 = 12
+    plain: bool = false
+    gone: bool = false
+    missing: bool = false
+    pressed: str = ""
+    marked: str = ""
+}
+
+priv fn draw_map(s: MapState, mut v: View<MapMsg>) {
+    if s.missing {
+        v.text("sorry", "No map here", Style {})
+    } else if !s.gone {
+        let zoom = s.zoom
+        let props = if s.plain { "" } else { "{\"zoom\":$zoom,\"title\":\"A \\\"big\\\" map\",\"center\":{\"latitude\":41.5,\"list\":[1,2]}}" }
+        v.native("map", "ExpoMap", props, Style { height: 240.0 }) { v =>
+            if !s.plain {
+                v.prop_color("tintColor", rgb(0xC4122F))
+                v.on_event("onPress") { move e => .Pressed(e.body.clone()) }
+            }
+            v.prop_image("pin", "asset:pin.png")
+            v.prop_image("sign", "https://blood-lang.org/a \"b\".png")
+            v.on_event("onMissing") { move _ => .Missing }
+            v.native("marker", "ExpoMap.Marker", "{}", Style {}) { v =>
+                v.on_event("onPress") { move e => .Marked(e.body.clone()) }
+                v.text("name", "Home", Style {})
+            }
+        }
+    }
+    v.button("zoom", "Zoom", .Zoom, Style {})
+    v.button("plain", "Plain", .Plain, Style {})
+    v.button("leave", "Leave", .Leave, Style {})
+    v.button("return", "Return", .Return, Style {})
+    v.button("fly", "Fly", .Fly, Style {})
+}
+
+priv fn on_map(mut s: MapState, move msg: MapMsg, mut cmds: Cmds<MapMsg>) {
+    match move msg {
+        .Pressed(at) => { s.pressed = move at }
+        .Marked(at) => { s.marked = move at }
+        .Zoom => { s.zoom += 1 }
+        .Plain => { s.plain = true }
+        .Leave => { s.gone = true }
+        .Return => { s.gone = false }
+        .Fly => { cmds.view_call("map", "flyTo", "[41.5,12]") }
+        .Missing => { s.missing = true }
+    }
+}
+
+priv fn open_map() -> Test<MapState, MapMsg> { Test.open<MapState, MapMsg>(MapState {}, draw_map, on_map) }
+
+priv fn slot_of(t: Test<MapState, MapMsg>, path: str) -> u32 { t.app.view.tree.nodes[t.app.view.tree.find(Id.of(path)).to_u64()].slot }
+
+test "a view of another library gets its style and each prop by name" {
+    let t = open_map()
+    assert t.sketch().contains("ExpoMap height=240.0")
+    assert t.prop("map", "zoom") == "12"
+    assert t.prop("map", "title") == "A \"big\" map"
+    assert t.prop("map", "center") == "{\"latitude\":41.5,\"list\":[1,2]}"
+    assert t.prop("map", "tintColor") == "#${rgb(0xC4122F).argb}"
+    assert t.prop("map", "pin") == "pin.png"
+    assert t.prop("map", "sign") == "{\"uri\":\"https://blood-lang.org/a \\\"b\\\".png\"}"
+}
+
+test "one changed prop is all that goes out, and a prop that is gone is taken back" {
+    let t = open_map()
+    let slot = slot_of(t, "map")
+    t.tap("zoom")
+    assert slot_of(t, "map") == slot
+    assert t.prop("map", "zoom") == "13"
+    assert t.app.out.words[0] == OP_PROPS
+    assert t.app.out.words[1] == slot
+    assert t.app.out.words[2] == 1
+
+    t.tap("plain")
+    assert slot_of(t, "map") == slot
+    assert t.prop("map", "zoom") == ""
+    assert t.prop("map", "title") == ""
+    assert t.prop("map", "tintColor") == ""
+    assert t.prop("map", "onPress") == ""
+    assert t.prop("map", "pin") == "pin.png"
+}
+
+test "an event brings its data to the view it belongs to" {
+    let t = open_map()
+    t.view_event("map", "onPress", "{\"x\":1.5}")
+    assert t.app.state.pressed == "{\"x\":1.5}"
+    assert t.app.state.marked == ""
+    t.view_event("map/marker", "onPress", "{\"id\":7}")
+    assert t.app.state.marked == "{\"id\":7}"
+    assert t.app.state.pressed == "{\"x\":1.5}"
+}
+
+test "views inside a view of another library are drawn" {
+    let t = open_map()
+    assert t.text("map/marker/name") == "Home"
+    assert t.sketch().contains("ExpoMap.Marker")
+}
+
+test "a late event of a view that went away does nothing" {
+    let t = open_map()
+    let slot = slot_of(t, "map")
+    let name = t.app.view.name("onPress")
+    t.tap("leave")
+    assert !t.has("map")
+    let late = Wire { words: [EV_FOREIGN, name, slot] }
+    late.str("{}")
+    t.feed(late)
+    assert t.app.state.pressed == ""
+    t.tap("return")
+    assert t.prop("map", "zoom") == "12"
+    t.view_event("map", "onPress", "{}")
+    assert t.app.state.pressed == "{}"
+}
+
+test "an app can draw something else when the view is missing" {
+    let t = open_map()
+    t.view_event("map", "onMissing", "{}")
+    assert !t.has("map")
+    assert t.text("sorry") == "No map here"
+}
+
+test "each name of the app is sent once and keeps its number" {
+    let t = open_map()
+    let known = t.screen.names.len()
+    assert t.screen.names.contains("ExpoMap")
+    t.tap("plain")
+    assert t.prop("map", "pin") == "pin.png"
+    t.view_event("map/marker", "onPress", "{}")
+    assert t.prop("map", "pin") == "pin.png"
+    assert t.screen.names.len() == known
+}
+
+test "a command reaches the view" {
+    let t = open_map()
+    let slot = slot_of(t, "map")
+    t.tap("fly")
+    assert t.screen.commands[0] == "$slot flyTo [41.5,12]"
+    t.tap("leave")
+    t.tap("fly")
+    assert t.screen.commands.len() == 1
+}
+
+priv fn draw_clip(_: MapState, mut v: View<MapMsg>) {
+    v.col("card", Style {}) { v =>
+        v.label("A film")
+        v.native("clip", "ExpoVideo", "", Style { height: 200.0 }) { v =>
+            v.prop_object("player", "ExpoVideo", "VideoPlayer", "[{\"uri\":\"a.mp4\"},false]")
+        }
+    }
+}
+
+test "an object of a module can be a prop" {
+    let t = Test.open<MapState, MapMsg>(MapState {}, draw_clip, on_map)
+    assert t.prop("card/clip", "player") == "[\"ExpoVideo\",\"VideoPlayer\",[{\"uri\":\"a.mp4\"},false]]"
+}
+
+test "a labelled box leaves the controls of a view inside it reachable" {
+    let t = Test.open<MapState, MapMsg>(MapState {}, draw_clip, on_map)
+    assert t.prop("card", "accessibilityLabel") == "A film"
+    assert t.prop("card", "accessible") == ""
+}
+
+priv fn draw_typo(s: MapState, mut v: View<MapMsg>) {
+    v.native("map", "ExpoMap", if s.plain { "" } else { "{\"zoom\":12,\"title\":\"He said \"hi\"\",\"tilt\":3}" }, Style {}) { _ => () }
+}
+
+test "props that are no JSON object are reported and the rest is drawn" {
+    let t = Test<MapState, MapMsg> { app: Runtime.new<MapState, MapMsg>(MapState {}), draw: draw_typo, on: on_map, screen: Mirror {} }
+    let w = Wire { words: [EV_START] }
+    Env {}.write(mut w)
+    t.step(w)
+    assert t.app.view.problem.starts_with("ExpoMap: ")
+    assert t.prop("map", "zoom") == "12"
+    assert t.prop("map", "tilt") == ""
+    assert t.called("console", "log").contains("ExpoMap: ")
+    let calls = t.screen.calls.len()
+    t.step(Wire { words: [EV_REDRAW] })
+    assert t.screen.calls.len() == calls
+    t.app.state.plain = true
+    t.step(Wire { words: [EV_REDRAW] })
+    assert t.app.view.problem == ""
+}

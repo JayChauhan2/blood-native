@@ -9,8 +9,9 @@ pub const F_LIST: u32 = 8
 pub const F_SWITCH: u32 = 16
 pub const F_SCREEN: u32 = 32
 pub const F_LABEL: u32 = 64
+pub const F_FOREIGN: u32 = 256
 
-pub const F_TOUCHED: u32 = F_PRESS | F_SCROLL | F_FIELD | F_SWITCH
+pub const F_TOUCHED: u32 = F_PRESS | F_SCROLL | F_FIELD | F_SWITCH | F_FOREIGN
 
 pub struct Attr {
     key: u32
@@ -121,7 +122,7 @@ priv fn write_attr(mut w: Wire, t: Tree, at: u32) {
     w.word(t.attrs[i].key | (kind << 16))
     if kind == T_NUM || kind == T_NAME || kind == T_COLOR || kind == T_COLORS || kind == T_PCT || kind == T_BRUSH {
         w.word(t.attrs[i].bits)
-    } else if kind == T_STR || kind == T_JSON || kind == T_ASSET {
+    } else if kind == T_STR || kind == T_JSON || kind == T_ASSET || kind == T_PICTURE || kind == T_OBJECT {
         let from = t.attrs[i].from.to_u64()
         w.bytes(t.text.view_range(from, from + t.attrs[i].len.to_u64()))
     }
@@ -259,7 +260,7 @@ pub fn reconcile(old: Tree, mut new: Tree, mut slots: Slots, mut s: Scratch, mut
         let start = w.words.len()
         let slot = new.nodes[i].slot
         if from == NONE {
-            w.word(OP_CREATE)
+            w.word(if new.nodes[i].flags & F_FOREIGN != 0 { OP_FOREIGN } else { OP_CREATE })
             w.word(slot)
             w.word(new.nodes[i].view)
             let at = w.reserve_count()

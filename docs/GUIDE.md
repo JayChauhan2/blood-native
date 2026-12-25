@@ -4,7 +4,7 @@ How to write an app with Blood Native. Every example on this page is compiled by
 
 You need only a little Blood to start: structs, enums, `match` and closures. `blood guide` prints the language guide.
 
-[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
+[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
 
 <!-- blood
 @derive(Eq, std.Json)
@@ -18,6 +18,7 @@ pub struct State {
     seconds: u64 = 0
     power: str = ""
     left: i64 = 0
+    place: str = ""
     people: Vec<str> = []
 }
 
@@ -27,6 +28,8 @@ pub enum Msg {
     News(bool)
     Loaded(bool, str)
     Power(str)
+    Place(str)
+    Ready
     Found(bool, str)
     Open(u64)
     Share(u64)
@@ -56,6 +59,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             native.Choice<Msg> { label: "Remove", msg: .Remove, danger: true }
         ])
         .Remove => { s.people = [] }
+        .Place(at) => { s.place = move at }
         _ => ()
     }
 }
@@ -488,6 +492,70 @@ services.add('heart', {
 
 The browser preview runs `index.js` too, but it can't load packages. Get those with `require` inside a function, as `examples/tour/index.js` does, and the rest of your modules works there.
 
+## Native views
+
+A view of another library, such as a map or a video, can be drawn by name too. Install the library as usual, then give the view a key, its native name, its props as a JSON object and a style with a size:
+
+```blood
+priv fn draw_map(_: State, mut v: native.View<Msg>) {
+    let props = r#"{"initialRegion":{"latitude":41.0,"longitude":29.0,"latitudeDelta":0.2,"longitudeDelta":0.2}}"#
+    v.native("map", "RNMapsMapView", props, native.Style { height: 240.0, radius: 16.0, overflow: .Hidden }) { v =>
+        v.on_event("onPress") { move e => .Place(e.body.clone()) }
+    }
+}
+```
+
+`e.body` is the event's data as JSON, for `std.json.decode`. In `r#"..."#` the quotes need no backslash, and `std.json.encode` makes the props from a value of your own.
+
+| View | Library | Name |
+| --- | --- | --- |
+| Map | `react-native-maps` | `RNMapsMapView` |
+| Video | `expo-video` | `ExpoVideo` |
+| Web page | `@expo/dom-webview` | `ExpoDomWebViewModule` |
+
+For another library, look into its source. The name is the one in its `requireNativeView` or `requireNativeViewManager` call, and with two names there, join them with a dot. In a library that is not made with Expo, it is the one in `codegenNativeComponent` or `requireNativeComponent`. The props are there too. They are mostly the ones in the library's documentation, but some libraries fill in or change values in JavaScript first, and a prop the native view doesn't know is ignored.
+
+Colors and pictures have a different form on each system, so they have setters of their own:
+
+```blood
+v.native("logo", "ExpoImage", "{}", native.Style { width: 90.0, height: 90.0 }) { v =>
+    v.prop_image("source", "asset:logo.png")
+    v.prop_color("tintColor", BLOOD)
+}
+```
+
+Views you draw inside the braces go into the native view, if it is made to hold some. On Android it is an error if it isn't. Views such as a gradient or a blur are made to lie behind your content: give them `position: .Absolute` and draw your content after them.
+
+A video needs a player, which is an object of the library. `v.prop_object` makes it from the name of the module, the name of the class and its arguments, and lets it go when the view goes:
+
+```blood
+v.native("clip", "ExpoVideo", "{\"nativeControls\":false}", native.Style { aspect: 1.5 }) { v =>
+    v.prop_object("player", "ExpoVideo", "VideoPlayer", r#"[{"uri":"https://example.com/clip.mp4"},false]"#)
+    v.on_event("onFirstFrameRender") { move _ => .Ready }
+}
+```
+
+`cmds.view_call` calls a function of the view, with its arguments as a JSON list. With the name of the prop in front, it calls a method of the object or sets one of its properties:
+
+```blood
+cmds.view_call("nav/page/clip", "enterFullscreen", "[]")
+cmds.view_call("nav/page/clip", "player.play", "[]")
+cmds.view_call("nav/page/clip", "player.loop", "[true]")
+```
+
+If the app doesn't have the view, an empty one takes its place and the terminal says so. `v.on_event("onMissing")` tells the app, so that it can draw something else. The browser preview has no native views and shows a box with the name.
+
+In a test, you send the events:
+
+```blood
+test "a press on the map" {
+    let t = native.Test.open<State, Msg>(State {}, draw_map, on)
+    assert t.prop("map", "initialRegion").contains("41.0")
+    t.view_event("map", "onPress", "{\"coordinate\":{\"latitude\":41.2,\"longitude\":29.1}}")
+    assert t.app.state.place.contains("41.2")
+}
+```
+
 ## Motion
 
 `v.spring` returns the value for this moment and keeps the screen drawing until it rests. The first argument is a key, the second is where it should go.
@@ -544,6 +612,7 @@ test "adding a person" {
 | `called(module, method)` | The arguments of the last call |
 | `emit(module, event, body)` | Send an event that the app listens to |
 | `open_link(url)`, `leave()`, `come_back()` | Open a link, go to the background and return |
+| `view_event(path, event, body)` | Send an event of a native view, with its data as JSON |
 | `has`, `text`, `prop`, `sketch` | Look at the screen |
 
 A finger that stays for half a second is a long press. A question from `cmds.ask` is answered with the number of the choice, and the first one is 0:

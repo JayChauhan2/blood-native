@@ -10,7 +10,7 @@ The words this project uses for its own things, so that a name means one thing e
 
 **Draw**: running the app's `draw` to get a new tree. It is not painting. _Avoid_: render.
 
-**View**: in Blood, one entry `draw` makes, such as a text or a row. **Native view**: what iOS or Android shows for it. One view can need several native views.
+**View**: in Blood, one entry `draw` makes, such as a text or a row. **Native view**: what iOS or Android shows for it. One view can need several native views. **Foreign view**: a native view of another library, which the app asks for by name with `v.native`.
 
 **Key**: the name a view has among its neighbours. **Path**: the keys from the top down to a view, joined with `/`. The library's own wrapper views are not in it.
 

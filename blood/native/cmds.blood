@@ -9,6 +9,7 @@ pub enum Cmd<Msg> {
     Animate { ms: f32, bouncy: bool }
     Call { module: str, method: str, args: str }
     Ask { title: str, message: str, choices: Vec<Choice<Msg>> }
+    ViewCall { id: Id, name: str, args: str }
 }
 
 pub struct Choice<Msg> {
@@ -46,6 +47,10 @@ pub fn Cmds.animate_bouncy<Msg>(mut c: Cmds<Msg>) { c.list.push(.Animate { ms: 4
 
 pub fn Cmds.call<Msg>(mut c: Cmds<Msg>, module: str, method: str, args: str) {
     c.list.push(.Call { module: module.clone(), method: method.clone(), args: args.clone() })
+}
+
+pub fn Cmds.view_call<Msg>(mut c: Cmds<Msg>, path: str, name: str, args: str) {
+    c.list.push(.ViewCall { id: Id.of(path), name: name.clone(), args: args.clone() })
 }
 
 @derive(Copy, Eq)

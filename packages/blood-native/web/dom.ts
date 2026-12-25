@@ -25,6 +25,8 @@ export interface Shape {
   bottom: number
 }
 
+export const BOX = 'box:'
+
 const owner = new WeakMap<Element, Node>()
 const BAR = 44
 const LARGE = 52
@@ -279,6 +281,11 @@ export class DomFabric {
         return element
       }
       default:
+        if (family.view.startsWith(BOX)) {
+          const box = make('div', 'view')
+          box.dataset.name = family.view.slice(BOX.length)
+          return box
+        }
         return make('div', family.view === 'RNSScreen' ? 'screen' : family.view === 'RNSScreenStack' ? 'stack' : 'view')
     }
   }

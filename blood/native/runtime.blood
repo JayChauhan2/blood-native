@@ -9,6 +9,7 @@ pub const EV_RECT: u32 = 6
 pub const EV_REPLY: u32 = 7
 pub const EV_REDRAW: u32 = 8
 pub const EV_BACK: u32 = 9
+pub const EV_FOREIGN: u32 = 11
 
 priv const HOLD_DELAY: f32 = 70.0
 priv const HOLD_MIN: f32 = 90.0
@@ -159,6 +160,11 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
             r.dirty = true
         } else if kind == EV_BACK {
             r.go_back(on)
+        } else if kind == EV_FOREIGN {
+            let name = src.word(input)
+            let slot = src.word(input)
+            let body = src.str(input)
+            r.foreign_event(name, slot, body, draw, on)
         } else {
             break
         }
@@ -669,13 +675,32 @@ priv fn Runtime.sync_bar<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: 
     })
 }
 
-priv fn Runtime.name_fonts<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
-    while r.named < r.spare.fonts.len() {
+priv fn Runtime.send_names<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
+    while r.named < r.spare.names.len() {
         r.out.word(OP_NAMES)
         r.out.word(NAME_COUNT + r.named.to_u32())
-        r.out.str(r.spare.fonts[r.named])
+        r.out.str(r.spare.names[r.named])
         r.named += 1
     }
+}
+
+priv fn Runtime.report<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
+    if r.spare.problem.len() == 0 || r.spare.problem == r.view.problem { return }
+    r.pending.push(.Call { module: "console", method: "log", args: "[${quoted(r.spare.problem)}]" })
+}
+
+priv fn Runtime.foreign_event<S: std.Storable, Msg: std.Clone + std.Storable>(
+    mut r: Runtime<S, Msg>,
+    name: u32,
+    slot: u32,
+    body: str,
+    draw: fn(S, mut View<Msg>) -> (),
+    on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
+) {
+    let at = r.view.tree.find_slot(slot)
+    if at == NONE { return }
+    let id = r.view.tree.nodes[at.to_u64()].id
+    r.ask_view(Probe { id, kind: P_EVENT, trail: r.trail(at), status: name, text: body.clone() }, draw, on)
 }
 
 pub fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, from: u32) -> Vec<Id> {
@@ -704,7 +729,7 @@ pub fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     r.view.scrolls = std.mem.take(mut r.spare.scrolls)
     r.view.springs = std.mem.take(mut r.spare.springs)
     r.view.inputs = std.mem.take(mut r.spare.inputs)
-    r.view.fonts = std.mem.take(mut r.spare.fonts)
+    r.view.names = std.mem.take(mut r.spare.names)
     if move reply is .Some(msg) { r.dispatch(move msg, on) }
 }
 
@@ -712,7 +737,7 @@ priv fn Runtime.lend<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runt
     r.spare.scrolls = std.mem.take(mut r.view.scrolls)
     r.spare.springs = std.mem.take(mut r.view.springs)
     r.spare.inputs = std.mem.take(mut r.view.inputs)
-    r.spare.fonts = std.mem.take(mut r.view.fonts)
+    r.spare.names = std.mem.take(mut r.view.names)
     r.spare.now = r.now
     r.spare.offset = r.offset
     r.spare.pressed = r.view.pressed
@@ -764,10 +789,11 @@ priv fn Runtime.render<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Ru
     draw(r.state, mut r.spare)
     r.spare.finish()
     r.listen_new(r.spare.needs)
-    r.name_fonts()
+    r.send_names()
     r.before_commit()
     let _ = reconcile(r.view.tree, mut r.spare.tree, mut r.slots, mut r.scratch, mut r.out, r.env.platform)
     r.sync_tasks()
+    r.report()
     std.mem.swap(mut r.view, mut r.spare)
     r.view.drop_springs()
     r.view.drop_scrolls()
@@ -857,6 +883,15 @@ priv fn Runtime.after_commit<S: std.Storable, Msg: std.Clone + std.Storable>(mut
                 r.out.str(args)
             }
             .Ask { title, message, choices } => r.begin_ask(title, message, move choices)
+            .ViewCall { id, name, args } => {
+                let at = r.view.tree.find(id)
+                if at != NONE {
+                    r.out.word(OP_VIEW_CALL)
+                    r.out.word(r.view.tree.nodes[at.to_u64()].slot)
+                    r.out.str(name)
+                    r.out.str(args)
+                }
+            }
             _ => ()
         }
     }

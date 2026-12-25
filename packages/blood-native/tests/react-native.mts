@@ -12,10 +12,11 @@ interface Fake {
   runnables: Record<string, Listener>
   opened: string[]
   alerts: any[][]
+  views: string[]
 }
 
 const listeners: Fake['listeners'] = { change: [], appearance: [], keyboard: {}, back: [], state: [], url: [] }
-export const fake: Fake = { os: 'ios', dark: false, width: 393, height: 852, state: 'active', link: null, listeners, runnables: {}, opened: [], alerts: [] }
+export const fake: Fake = { os: 'ios', dark: false, width: 393, height: 852, state: 'active', link: null, listeners, runnables: {}, opened: [], alerts: [], views: [] }
 const subscribe = (list: Listener[], listener: Listener) => {
   list.push(listener)
   return { remove: () => void list.splice(list.indexOf(listener), 1) }
@@ -45,6 +46,7 @@ export const AccessibilityInfo = {
 export const BackHandler = { addEventListener: (_: string, listener: Listener) => subscribe(listeners.back, listener) }
 export const AppRegistry = { registerRunnable: (name: string, run: Listener) => void (fake.runnables[name] = run) }
 export const TurboModuleRegistry = { get: () => null }
+export const UIManager = { hasViewManagerConfig: (name: string) => fake.views.includes(name) }
 export const Alert = { alert: (...args: unknown[]) => void fake.alerts.push(args) }
 export const Linking = {
   openURL: async (url: string) => void fake.opened.push(url),

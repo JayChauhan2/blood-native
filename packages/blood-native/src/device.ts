@@ -19,6 +19,11 @@ export interface Measured {
   frame?: { width: number; height: number }
 }
 
+export interface FoundView {
+  view: string
+  functions?: Record<string, (...args: unknown[]) => unknown>
+}
+
 export interface Device {
   readonly android: boolean
   write(input: Writer): void
@@ -27,6 +32,8 @@ export interface Device {
   measured(event: Measured): void
   onBack(run: () => void): Subscription
   asset(name: string): unknown
+  view(name: string): FoundView | null
+  object(json: string): unknown
   call(module: string, method: string, json: string, answer: Answer): Stop | void
   listen(module: string, event: string, json: string, answer: Answer): Stop | void
 }

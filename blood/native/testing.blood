@@ -54,7 +54,7 @@ priv fn Mirror.value(m: Mirror, mut o: Ops, w: Vec<u32>, kind: u32) -> str {
     if kind == T_TRUE { return "true" }
     if kind == T_FALSE { return "false" }
     if kind == T_AUTO { return "auto" }
-    if kind == T_STR || kind == T_JSON || kind == T_ASSET { return o.str(w) }
+    if kind == T_STR || kind == T_JSON || kind == T_ASSET || kind == T_PICTURE || kind == T_OBJECT { return o.str(w) }
     if kind == T_NAME { return m.names[o.next(w).to_u64()].clone() }
     if kind == T_COLOR || kind == T_COLORS || kind == T_BRUSH { return "#${o.next(w)}" }
     if kind == T_BRUSH_NONE { return "none" }
@@ -108,7 +108,7 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
             let _ = o.next(w)
             let all = o.str(w)
             for part in all.split("\n") { m.names.push(part.clone()) }
-        } else if op == OP_CREATE {
+        } else if op == OP_CREATE || op == OP_FOREIGN {
             let slot = o.next(w)
             let view = m.names[o.next(w).to_u64()].clone()
             m.shots.push(Shot { slot, view, props: [], kids: [] })
@@ -170,6 +170,11 @@ pub fn Mirror.run(mut m: Mirror, w: Vec<u32>) {
             m.measures.push(o.next(w))
         } else if op == OP_BACK {
             m.back = o.next(w) != 0
+        } else if op == OP_VIEW_CALL {
+            let slot = o.next(w)
+            let name = o.str(w)
+            let args = o.str(w)
+            m.commands.push("$slot $name $args")
         } else {
             break
         }
@@ -227,6 +232,8 @@ pub fn Test.feed<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, 
     let same = t.same_key()
     if same.len() > 0 { let _ = dbg(same.clone()) }
     assert same == ""
+    if t.app.view.problem.len() > 0 { let _ = dbg(t.app.view.problem.clone()) }
+    assert t.app.view.problem == ""
 }
 
 pub fn Test.step<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, input: Wire) {
@@ -350,6 +357,16 @@ priv fn Test.signal<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<
     w.word(name)
     w.word(slot)
     w.word(0)
+    t.feed(w)
+}
+
+pub fn Test.view_event<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, name: str, body: str) {
+    let slot = t.slot(path)
+    assert slot != NONE
+    let key = t.app.view.name(name)
+    assert t.app.view.tree.attr(t.app.view.tree.find_slot(slot), key) != NONE
+    let w = Wire { words: [EV_FOREIGN, key, slot] }
+    w.str(body)
     t.feed(w)
 }
 
