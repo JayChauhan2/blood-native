@@ -239,7 +239,7 @@ v.svg("heart", native.Svg { width: 24.0, height: 24.0, vb_width: 24.0, vb_height
 }
 ```
 
-A shape takes the `fill` and `stroke` it does not set from its group, and is not drawn when no group sets them. New apps come with `react-native-svg`. An app made with 0.1.1 or older needs `npx expo install react-native-svg`.
+A shape takes the `fill` and `stroke` it does not set from its group, and is not drawn when no group sets them. New apps come with `react-native-svg`. An app made with 0.1.2 or older needs `npx expo install react-native-svg`.
 
 ## Scrolling and lists
 

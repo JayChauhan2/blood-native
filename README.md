@@ -135,11 +135,14 @@ Save a `.blood` file and the phone follows, with its state kept. In Expo Go on a
 
 ## What you get
 
-- **Native views.** Text, images, scroll views, long lists, fields, switches, pull to refresh and spinners. A step sends only what changed.
+- **Native views.** Text, images, scroll views, long lists with rows of any height, fields, switches, pull to refresh and spinners. A step sends only what changed.
 - **Native screens.** Stacks, headers, modals and sheets with the system's own back gesture. A screen is open because you draw it.
+- **Native tabs.** The phone's own tab bar, with icons and badges. A tab is open because your state says so.
 - **Layout and style as values.** Flexbox, gradients, shadows and dark mode. A misspelled style is a compile error.
 - **Requests and timers that clean up.** They live as long as you draw them. A row that scrolls away stops its request.
-- **Expo modules by name.** `v.call("power", "ExpoBattery", "getBatteryLevelAsync", "[]")`, without glue code.
+- **Expo modules by name.** `v.call("power", "ExpoBattery", "getBatteryLevelAsync", "[]")`, without glue code. `v.call` asks once, `v.listen` hears every event.
+- **Maps, video and web pages.** `v.native` draws the native view of another library by its name, with its props and events.
+- **Links and leaving.** Your app gets the link that opened it, and hears when it goes away and comes back.
 - **Motion in Blood.** Springs run in your compiled code, frame by frame, and follow "Reduce motion".
 - **Tests without a phone.** Tap, type, answer a request, let time pass, and read the screen.
 - **A browser preview.** `npm run web` opens the same app in a browser.
@@ -148,7 +151,7 @@ Save a `.blood` file and the phone follows, with its state kept. In Expo Go on a
 | --- | --- |
 | Do I need to know React Native? | No. Its layout documentation helps, because the style names are nearly the same. |
 | Can I use React components? | No. React never runs. Expo's native modules work. |
-| Which apps should I read first? | [`counter`](examples/counter) is 34 lines and [`news`](examples/news) is 160. [`tour`](examples/tour) shows one feature per page in 312, and [`pint`](examples/pint) is a whole app in 501. |
+| Which apps should I read first? | [`counter`](examples/counter) is 34 lines and [`news`](examples/news) is 160. [`tour`](examples/tour) shows one feature per page in 522, and [`pint`](examples/pint) is a whole app in 501. |
 | Can my coding agent write this? | Every new app has an [`AGENTS.md`](template/AGENTS.md) that explains Blood and this library. |
 | Do I need a Mac? | For iOS builds, yes. |
 
@@ -158,8 +161,8 @@ What was tried so far, on one Mac:
 
 | | iOS | Android |
 | --- | --- | --- |
-| Expo Go | Simulator, iOS 27.2: a new app, Tour, Pint, hot reload | Emulator, Android 16: a new app, Pint, hot reload |
-| Release build | Simulator, iOS 27.2: Pint and News as machine code | Emulator, Android 16: Tour, Pint, News and Counter as machine code |
+| Expo Go | Simulator, iOS 27.2: a new app, Tour, Pint, hot reload | Emulator, Android 16: a new app, Tour, Pint, hot reload |
+| Release build | Simulator, iOS 27.2: Tour, Pint and News as machine code | Emulator, Android 16: Tour, Pint, News and Counter as machine code |
 | A real phone | Not tried yet | Not tried yet |
 
 In the Android release build of Pint, the compiled app with its logic, view tree, diff and springs is a library of 384 KB. The rest of the 30 MB is React Native, Expo and the JavaScript copy.
@@ -222,9 +225,8 @@ In this repository, `npm test` runs all tests and `npm run check` checks the typ
 
 - **It is an early alpha,** made on 24 December 2026. Names can change. Blood itself is pre-alpha and says so.
 - **It was tried on a simulator and an emulator,** not on a real phone yet.
-- **Android needs a 64-bit ARM phone** with Android 9 or later. iOS needs 17 or later.
-- **Rows of a long list share one height.**
-- **There are no tabs, drag gestures or video yet,** and no way to use another library's native view.
+- **Compiled code on Android needs a 64-bit ARM phone.** Others run the slower JavaScript copy. Android 9 and iOS 17 are the oldest versions.
+- **There are no drag gestures yet.** [Someone is working on them](https://github.com/erkamyaman/blood-native/issues/11).
 - **Updates over the air** were tried by swapping the bundle by hand, not with EAS Update.
 
 ## Security and privacy

@@ -64,8 +64,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
 
 - **Views have keys.** The first argument is a key, different from its neighbours' keys. In a loop, make it from an id: `"${note.id}"`. A changed key makes a new native view and loses focus and scroll position.
 - **Text needs a text view.** `v.text`, `v.lines`, `v.rich` with `v.raw` and `v.span`, and `v.button` draw text. There is nothing like a string child.
-- **Requests and timers are declared in `draw`** with `v.fetch`, `v.call`, `v.after` and `v.every`. They stop when they are no longer drawn. Guard them with state, such as `if s.loading { v.fetch(..) }`.
+- **Requests and timers are declared in `draw`** with `v.fetch`, `v.call`, `v.listen`, `v.after` and `v.every`. They stop when they are no longer drawn. Guard them with state, such as `if s.loading { v.fetch(..) }`.
 - **A screen is open because it is drawn.** Give every pushed screen `v.on_back(..)`, and let `on` change the state that draws it.
+- **A tab is open because the state says so.** `v.tabs` holds `v.tab(key, native.Tab { title, symbol, icon }, s.place is .Home, .Show(.Home))`. A tap sends the message, and `on` changes the state. `symbol` is an SF Symbol for iOS, `icon` a picture in `assets/` for Android, so give both.
+- **A view of another library** is `v.native(key, name, props, style) { v => .. }`. Props are JSON, colors go through `v.prop_color`, and `v.on_event("onPress") { move e => .. }` gets the data as JSON in `e.body`.
+- **Links and leaving:** draw `v.on_link`, `v.on_leave` and `v.on_return` outside of the screens, and save in the message of `v.on_leave`.
 - **Safe edges are yours on a page without a bar:** add `v.env.top` and `v.env.bottom` to the padding.
 
 ## Blood, where it surprises
@@ -103,7 +106,7 @@ priv fn page(s: State, mut v: native.View<Msg>) {
 
 ## Style
 
-Flexbox as in React Native: numbers are points, and a view is a column unless it is a `v.row`. Style is a value, so share it as a `const`. `v.env.dark` is dark mode, and `v.ink()` and `v.paper()` are the text and page colors you get when you set none. `press_opacity`, `press_scale` and `press_background` show a press. Long lists are `v.list`, whose rows share one height.
+Flexbox as in React Native: numbers are points, and a view is a column unless it is a `v.row`. Style is a value, so share it as a `const`. `v.env.dark` is dark mode, and `v.ink()` and `v.paper()` are the text and page colors you get when you set none. `press_opacity`, `press_scale` and `press_background` show a press. Long lists are `v.list`, whose rows share one height, and `v.feed`, whose rows are as tall as what is in them: give a guess for each. `cmds.scroll_to_row(path, row)` goes to a row.
 
 ## Tests
 
@@ -116,4 +119,4 @@ test "the total counts notes" {
 }
 ```
 
-`native.Test.open<State, Msg>(State {}, draw, on)` gives a phone you can `tap("page/save")`, `type_text(path, "milk")`, `wait(300.0)` and `reply("http", 200, body)`. Then read `t.text(path)`, `t.has(path)` and `t.app.state`. `t.sketch()` is the whole view tree as text: `assert t.sketch() == ""` fails and prints it.
+`native.Test.open<State, Msg>(State {}, draw, on)` gives a phone you can `tap("page/save")`, `type_text(path, "milk")`, `wait(300.0)`, `reply("http", 200, body)`, `open_tab("tabs/home")`, `open_link(url)`, `leave()` and `come_back()`. `emit(module, event, body)` sends the event of a module, `view_event(path, event, json)` the event of a native view. Then read `t.text(path)`, `t.has(path)` and `t.app.state`. `t.sketch()` is the whole view tree as text: `assert t.sketch() == ""` fails and prints it.

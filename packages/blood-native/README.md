@@ -95,10 +95,9 @@ The numbers are the middle of 5 runs on an iPhone simulator. [All results, and h
 
 ## Limits
 
-- Android needs a 64-bit ARM phone with Android 9 or later. iOS needs 17 or later.
 - It was tried on the iOS simulator and the Android emulator, not on a real phone yet.
-- Rows of a long list share one height.
-- There are no tabs, drag gestures or video yet, and no way to use another library's native view.
+- Compiled code on Android needs a 64-bit ARM phone. Others run the slower JavaScript copy. Android 9 and iOS 17 are the oldest versions.
+- There are no drag gestures yet.
 
 ## License
 
