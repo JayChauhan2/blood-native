@@ -238,8 +238,12 @@ export class DomFabric {
         return make('span', 'span')
       case 'RawText':
         return make('span', 'raw')
-      case 'Image':
-        return make('div', 'image')
+      case 'Image': {
+        const image = make('img', 'image') as HTMLImageElement
+        image.alt = ''
+        image.draggable = false
+        return image
+      }
       case 'ActivityIndicatorView':
         return make('div', 'spinner')
       case 'ScrollView': {
@@ -290,8 +294,9 @@ export class DomFabric {
       element.setAttribute('preserveAspectRatio', fit === 2 ? 'none' : `${props.align ?? 'xMidYMid'} ${MEET_OR_SLICE[fit] ?? 'meet'}`)
     } else if (family.view === 'Image') {
       const uri = props.source?.[0]?.uri
-      if (uri) next.backgroundImage = `url(${JSON.stringify(uri)})`
-      next.backgroundSize = props.resizeMode === 'stretch' ? '100% 100%' : (props.resizeMode ?? 'cover')
+      if (uri !== family.shown?.props.source?.[0]?.uri) say(element, 'src', uri)
+      const fit = props.resizeMode ?? 'cover'
+      next.objectFit = fit === 'center' ? 'scale-down' : fit === 'stretch' ? 'fill' : fit
     } else if (family.view === 'TextInput') {
       const input = element as HTMLInputElement
       input.placeholder = props.placeholder ?? ''
