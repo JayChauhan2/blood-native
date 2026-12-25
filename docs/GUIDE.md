@@ -179,7 +179,7 @@ If there is a button, a field, a switch or something that scrolls inside, the vi
 ## Fields and switches
 
 ```blood
-v.field("name", s.name, native.Field { placeholder: "Your name", capitalize: .Words, return_key: .Done, autofocus: true }, native.Style { height: 52.0, padding_x: 14.0, radius: 12.0, background: CARD }) { move t => .Name(move t) }
+v.field("name", s.name, native.Field { placeholder: "Your name", capitalize: .Words, return_key: .Done, autofocus: true, tint: BLOOD }, native.Style { height: 52.0, padding_x: 14.0, radius: 12.0, background: CARD }) { move t => .Name(move t) }
 v.on_submit(.Save)
 
 v.switch("news", s.news, BLOOD) { on => .News(on) }
@@ -194,6 +194,7 @@ A field shows what is in the state. To limit or change what people type, change 
 - `max_length` is the most characters the field takes. `0` means no limit.
 - `editable: false` shows the text, but nobody can change it.
 - `autocorrect: false` turns the phone's corrections off, for a user name or a code.
+- `tint` is the color of the cursor and of selected text.
 - `keep_focus` leaves the keyboard open after the return key, to add one thing after another.
 
 ```blood
@@ -268,7 +269,7 @@ v.stack("nav") { v =>
         v.scroll("page", native.Style { padding: 20.0 }) { v => v.text("hi", "Hello", native.Style {}) }
     }
     if s.open >= 0 {
-        v.screen("person", native.Screen { title: "Person" }) { v =>
+        v.screen("person", native.Screen { title: "Person", back: "People", background: CARD }) { v =>
             v.on_back(.Close)
             v.text("name", s.people[s.open.to_u64()], native.Style { font_size: 30.0 })
         }
@@ -284,7 +285,7 @@ v.stack("nav") { v =>
 
 `on_back` is sent for the back button, the swipe, Android's back gesture and a sheet that is pulled down. Your `on` then changes the state so the screen is not drawn any more. `presentation` is `.Push`, `.Modal`, `.Sheet` or `.FullScreen`.
 
-`left` puts a button on the left of the bar, and `v.on_left` is its message, like `right` and `v.on_right`. `title_color` is the color of the title. `header: false` leaves the bar out.
+`left` puts a button on the left of the bar, and `v.on_left` is its message, like `right` and `v.on_right`. `title_color` is the color of the title. `back` is the text next to the back arrow on iOS, which has none without it. `background` is the color of the page. `header: false` leaves the bar out.
 
 ```blood
 v.stack("steps") { v =>
