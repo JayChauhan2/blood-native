@@ -15,6 +15,7 @@ pub struct Drag {
 @derive(Copy, Eq, std.Json)
 pub struct Hand {
     pub at: f32 = 0.0
+    pub from: f32 = 0.0
     pub speed: f32 = 0.0
     pub held: bool = false
 }
@@ -39,9 +40,9 @@ pub struct Grab {
 
 pub fn Drag.held(d: Drag) -> bool { d.phase is .Start || d.phase is .Move }
 
-pub fn Drag.across(d: Drag, from: f32) -> Hand { Hand { at: from + d.x, speed: d.speed_x, held: d.held() } }
+pub fn Drag.across(d: Drag, from: f32) -> Hand { Hand { at: from + d.x, from, speed: d.speed_x, held: d.held() } }
 
-pub fn Drag.down(d: Drag, from: f32) -> Hand { Hand { at: from + d.y, speed: d.speed_y, held: d.held() } }
+pub fn Drag.down(d: Drag, from: f32) -> Hand { Hand { at: from + d.y, from, speed: d.speed_y, held: d.held() } }
 
 pub fn View.on_drag<Msg>(mut v: View<Msg>, send: |Drag| -> Msg) {
     let i = v.parent().to_u64()

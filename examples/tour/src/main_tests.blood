@@ -77,6 +77,27 @@ test "a card is thrown away or comes back" {
     assert !t.has("nav/page/page/deck/card1")
 }
 
+test "a card can be thrown and the slider moved without a drag" {
+    let t = opened()
+    t.tap("nav/home/page/6")
+    t.tap("nav/page/page/deck/card1")
+    assert t.app.state.deck.top == 2
+    t.tap("nav/page/page/words/tight")
+    assert t.app.state.deck.loose > 0.3 && t.app.state.deck.loose < 0.5
+    for _ in 0..4 { t.tap("nav/page/page/words/loose") }
+    assert t.app.state.deck.loose == 1.0
+}
+
+test "a thrown card leaves a tablet too" {
+    let t = native.Test.open_in<State, Msg>(State {}, native.Env { width: 1024.0, height: 1366.0 }, draw, on)
+    t.reply("fonts", 200, "")
+    t.tap("nav/home/page/6")
+    t.drag("nav/page/page/deck/card1", -90.0, 0.0, 80.0)
+    t.settle()
+    let away: f32 = -1707.0
+    assert t.prop("nav/page/page/deck/card1", "transform").starts_with("${away.to_bits()} ")
+}
+
 test "the slider stops at its ends" {
     let t = opened()
     t.tap("nav/home/page/6")

@@ -158,7 +158,8 @@ pub fn save(lo: u32, hi: u32, mut out: [u8]) -> u32 {
     let h = join(lo, hi)
     let .Some(b) = std.hot.try_box_take<Box>(h) else { return 0 }
     defer { std.hot.box_put<Box>(h, move b) }
-${keeps ? `    let text = std.json.encode(b.app.state)
+${keeps ? `    b.app.let_go(${name}.on)
+    let text = std.json.encode(b.app.state)
     if text.len() <= out.len {
         for i in 0..text.len() { out[i] = text.byte(i) }
     }

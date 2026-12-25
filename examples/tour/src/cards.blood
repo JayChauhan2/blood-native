@@ -3,6 +3,7 @@ namespace app
 const TYPES: [str; 8] = ["O+", "A+", "B+", "AB+", "O-", "A-", "B-", "AB-"]
 const KNOB: f32 = 56.0
 const FAR: f32 = 120.0
+const NUDGE: f32 = 0.2
 
 @derive(Copy, Eq, std.Json)
 pub struct Deck {
@@ -21,7 +22,11 @@ pub fn Deck.drag(mut d: Deck, drag: native.Drag) {
     d.y = drag.down(0.0)
     let reach = drag.x + drag.speed_x * 0.15
     if !(drag.phase is .Lift) || (reach < FAR && reach > -FAR) { return }
-    d.side = if reach < 0.0 { -1.0 } else { 1.0 }
+    d.throw(if reach < 0.0 { -1.0 } else { 1.0 })
+}
+
+pub fn Deck.throw(mut d: Deck, side: f32) {
+    d.side = side
     d.thrown_x = d.x
     d.thrown_y = d.y
     d.x = native.Hand {}
@@ -31,9 +36,10 @@ pub fn Deck.drag(mut d: Deck, drag: native.Drag) {
 
 pub fn Deck.slide(mut d: Deck, drag: native.Drag, width: f32) {
     if drag.phase is .Start { d.grabbed = d.loose }
-    let to = d.grabbed + drag.x / width
-    d.loose = if to < 0.0 { 0.0 } else if to > 1.0 { 1.0 } else { to }
+    d.loosen(d.grabbed + drag.x / width)
 }
+
+pub fn Deck.loosen(mut d: Deck, to: f32) { d.loose = if to < 0.0 { 0.0 } else if to > 1.0 { 1.0 } else { to } }
 
 pub fn cards(s: State, mut v: native.View<Msg>, look: Look) {
     let bottom = v.env.bottom + 12.0
@@ -54,11 +60,13 @@ priv fn card(d: Deck, i: u64, mut v: native.View<Msg>, motion: native.Motion, lo
     let depth = v.spring("depth$i", if i > d.top { (i - d.top).to_f32() } else { 0.0 }, native.SNAPPY)
     let hand_x = if thrown { d.thrown_x } else if top { d.x } else { native.Hand {} }
     let hand_y = if thrown { d.thrown_y } else if top { d.y } else { native.Hand {} }
-    let x = v.spring_held("x$i", hand_x, if thrown { d.side * 620.0 } else { 0.0 }, if thrown { native.SMOOTH } else { motion })
+    let away = v.env.width + v.env.height / 2.0
+    let x = v.spring_held("x$i", hand_x, if thrown { d.side * away } else { 0.0 }, if thrown { native.SMOOTH } else { motion })
     let y = v.spring_held("y$i", hand_y, 0.0, motion)
     let color = look.blood.mix(look.deep, if depth > 1.0 { 1.0 } else { depth })
     v.col("card$i", native.Style { position: .Absolute, left: 0.0, right: 0.0, top: 0.0, bottom: 0.0, justify: .Between, padding: 24.0, radius: 32.0, background: color, move_x: x, move_y: y + depth * 32.0, scale: 1.0 - depth * 0.06, rotate: x * 0.05 }) { v =>
         if top { v.on_drag { drag => .Card(drag) } }
+        if top { v.on_press(.Throw) }
         v.text("type", TYPES[(i - 1) % 8], native.Style { font: look.anton, font_size: 120.0, line_height: 150.0, color: native.WHITE })
         v.text("number", "No. $i", native.Style { font_size: 18.0, line_height: 25.0, color: native.WHITE.fade(0.7) })
     }
@@ -66,8 +74,10 @@ priv fn card(d: Deck, i: u64, mut v: native.View<Msg>, motion: native.Motion, lo
 
 priv fn slider(loose: f32, mut v: native.View<Msg>, look: Look) {
     let width = v.env.width - 48.0 - KNOB
+    let word = native.Style { font: look.anton, font_size: 25.0, line_height: 34.0, color: look.soft, press_opacity: 0.5 }
     v.row("words", native.Style { justify: .Between }) { v =>
-        for word in ["TIGHT", "LOOSE"] { v.text(word, word, native.Style { font: look.anton, font_size: 25.0, line_height: 34.0, color: look.soft }) }
+        v.button("tight", "TIGHT", .Loosen(loose - NUDGE), word)
+        v.button("loose", "LOOSE", .Loosen(loose + NUDGE), word)
     }
     v.row("slider", native.Style { height: KNOB, margin_top: 6.0 }) { v =>
         v.space("track", native.Style { position: .Absolute, left: 0.0, right: 0.0, top: 24.0, height: 8.0, radius: 4.0, background: look.line })

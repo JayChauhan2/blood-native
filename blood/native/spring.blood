@@ -18,6 +18,7 @@ pub struct Spring {
     motion: Motion
     turn: u32
     hand: Hand = Hand {}
+    lead: f32 = 0.0
 }
 
 priv const STEP: f32 = 0.004
@@ -49,6 +50,7 @@ pub fn View.spring_at<Msg>(mut v: View<Msg>, id: Id, to: f32, motion: Motion) ->
             v.springs[i].to = to
             v.springs[i].motion = motion
             v.springs[i].turn = v.turn
+            if v.springs[i].hand.held { v.springs[i].hand = Hand {} }
             if v.env.reduce_motion {
                 v.springs[i].x = to
                 v.springs[i].v = 0.0
@@ -84,7 +86,7 @@ pub fn View.spring_held<Msg>(mut v: View<Msg>, key: str, hand: Hand, to: f32, mo
             v.springs[i].take_hand(hand)
             if !hand.held { return v.spring_at(id, to, motion) }
             v.springs[i].turn = v.turn
-            return hand.at
+            return v.springs[i].x
         }
     }
     let x = if hand.held { hand.at } else { to }
@@ -95,7 +97,8 @@ pub fn View.spring_held<Msg>(mut v: View<Msg>, key: str, hand: Hand, to: f32, mo
 priv fn Spring.take_hand(mut s: Spring, hand: Hand) {
     if hand == s.hand { return }
     if hand != (Hand {}) {
-        s.x = hand.at
+        if !s.hand.held { s.lead = s.x - hand.from }
+        s.x = hand.at + s.lead
         s.v = hand.speed
     } else if s.hand.held {
         s.v = 0.0

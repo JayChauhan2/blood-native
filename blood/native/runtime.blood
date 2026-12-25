@@ -54,6 +54,7 @@ pub struct Runtime<S, Msg> {
     env: Env = Env {}
     press: Press = Press {}
     grab: Grab = Grab {}
+    parting: Option<Msg> = .None
     release: u32 = 0
     timers: Vec<Timer<Msg>> = []
     asks: Vec<Ask<Msg>> = []
@@ -161,6 +162,10 @@ pub fn Runtime.step<S: std.Storable, Msg: std.Clone + std.Storable>(
         }
     }
     if r.dirty && r.started { r.render(draw) }
+    if r.grab.live && !r.can_drag() {
+        r.let_go(on)
+        if r.dirty { r.render(draw) }
+    }
 }
 
 priv fn Runtime.start<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
@@ -378,6 +383,7 @@ priv fn Runtime.drag_move<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.grab.moving = true
         r.grab.x = x
         r.grab.y = y
+        r.parting = r.ask_drag(Drag { phase: .Cancel }, draw)
         r.drag(.Start, x, y, draw, on)
     }
 }
@@ -394,9 +400,11 @@ priv fn Runtime.drag_end<S: std.Storable, Msg: std.Clone + std.Storable>(
     if r.grab.moving {
         let x = if mine { e.n[2] } else { r.grab.last_x }
         let y = if mine { e.n[3] } else { r.grab.last_y }
+        if mine { r.grab.note(x, y, r.now) }
         r.drag(.Lift, x, y, draw, on)
     }
     r.grab = Grab {}
+    r.parting = .None
 }
 
 priv fn Runtime.drag_cancel<S: std.Storable, Msg: std.Clone + std.Storable>(
@@ -410,6 +418,7 @@ priv fn Runtime.drag_cancel<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.drag(.Cancel, x, y, draw, on)
     }
     r.grab = Grab {}
+    r.parting = .None
 }
 
 priv fn Runtime.drag<S: std.Storable, Msg: std.Clone + std.Storable>(
@@ -420,10 +429,25 @@ priv fn Runtime.drag<S: std.Storable, Msg: std.Clone + std.Storable>(
     draw: fn(S, mut View<Msg>) -> (),
     on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
 ) {
-    let at = r.view.tree.find(r.grab.id)
-    if at == NONE { return }
     let drag = r.grab.report(phase, x, y, r.now)
-    r.ask_view(Probe { id: r.grab.id, kind: P_DRAG, trail: r.trail(at), drag }, draw, on)
+    if move r.ask_drag(drag, draw) is .Some(msg) { r.dispatch(move msg, on) }
+}
+
+priv fn Runtime.ask_drag<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, drag: Drag, draw: fn(S, mut View<Msg>) -> ()) -> Option<Msg> {
+    let at = r.view.tree.find(r.grab.id)
+    if at == NONE { return .None }
+    r.probe_view(Probe { id: r.grab.id, kind: P_DRAG, trail: r.trail(at), drag }, draw)
+}
+
+priv fn Runtime.can_drag<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>) -> bool {
+    let at = r.view.tree.find(r.grab.id)
+    at != NONE && r.view.tree.nodes[at.to_u64()].flags & F_DRAG != 0
+}
+
+pub fn Runtime.let_go<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
+    r.grab = Grab {}
+    let parting = std.mem.replace(mut r.parting, .None)
+    if move parting is .Some(msg) { r.dispatch(move msg, on) }
 }
 
 priv fn Runtime.touch_move<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
@@ -766,6 +790,10 @@ priv fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     draw: fn(S, mut View<Msg>) -> (),
     on: fn(mut S, move Msg, mut Cmds<Msg>) -> (),
 ) {
+    if move r.probe_view(move probe, draw) is .Some(msg) { r.dispatch(move msg, on) }
+}
+
+priv fn Runtime.probe_view<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move probe: Probe, draw: fn(S, mut View<Msg>) -> ()) -> Option<Msg> {
     r.lend()
     r.spare.probe = move probe
     r.spare.start(r.env)
@@ -777,7 +805,7 @@ priv fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     r.view.springs = std.mem.take(mut r.spare.springs)
     r.view.inputs = std.mem.take(mut r.spare.inputs)
     r.view.fonts = std.mem.take(mut r.spare.fonts)
-    if move reply is .Some(msg) { r.dispatch(move msg, on) }
+    reply
 }
 
 priv fn Runtime.lend<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {

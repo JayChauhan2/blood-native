@@ -34,6 +34,8 @@ pub enum Msg {
     Buzz(native.Haptic)
     Card(native.Drag)
     Loose(native.Drag, f32)
+    Throw
+    Loosen(f32)
 }
 
 pub const PAGES: [str; 7] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "CARDS"]
@@ -75,6 +77,11 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             if s.deck.top != top { cmds.haptic(.Light) }
         }
         .Loose(drag, width) => { s.deck.slide(drag, width) }
+        .Throw => {
+            s.deck.throw(1.0)
+            cmds.haptic(.Light)
+        }
+        .Loosen(to) => { s.deck.loosen(to) }
     }
 }
 

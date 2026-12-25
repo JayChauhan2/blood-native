@@ -13,13 +13,15 @@ struct Card {
     held: u64 = 0
     rest: f32 = 0.0
     gone: bool = false
+    fixed: bool = false
+    plain: bool = false
 }
 
 priv fn draw_card(s: Card, mut v: View<CardMsg>) {
     if s.gone { return }
-    let x = v.spring_held("x", s.x, s.rest, BOUNCY)
+    let x = if s.plain { v.spring("x", s.rest, BOUNCY) } else { v.spring_held("x", s.x, s.rest, BOUNCY) }
     v.col("card", Style { move_x: x, left: x, press_opacity: 0.5 }) { v =>
-        v.on_drag { d => .Drag(d) }
+        if !s.fixed { v.on_drag { d => .Drag(d) } }
         v.on_press(.Tap)
         v.on_long_press(.Held)
         v.button("inner", "Inner", .Inner, Style { press_opacity: 0.5 })
@@ -152,12 +154,15 @@ test "a view that goes away while it is dragged ends the drag" {
     let w = Wire {}
     w.word(EV_REDRAW)
     t.feed(w)
+    assert t.app.state.last.phase is .Cancel
+    assert !t.app.state.x.held
     let seen = t.app.state.log.len()
     t.move_by("card", 50.0, 0.0, 64.0)
     t.release("card")
     assert t.app.state.log.len() == seen
     t.app.state.gone = false
     t.feed(w)
+    assert left(t) == 0.0
     t.drag("card", 50.0, 0.0, 64.0)
     assert t.app.state.last.phase is .Lift
 }
@@ -178,4 +183,72 @@ test "with less motion the view lands at once" {
     t.release("card")
     assert left(t) == 0.0
     assert t.screen.frames == 0
+}
+
+test "a view that stops taking drags ends the drag" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 50.0, 0.0, 64.0)
+    t.app.state.fixed = true
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+    assert t.app.state.last.phase is .Cancel
+    t.settle()
+    assert left(t) == 0.0
+}
+
+test "saving the state ends the drag first" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 50.0, 0.0, 64.0)
+    t.app.let_go(on_card)
+    assert t.app.state.last.phase is .Cancel
+    assert !t.app.state.x.held
+    let seen = t.app.state.log.len()
+    t.app.let_go(on_card)
+    assert t.app.state.log.len() == seen
+}
+
+test "a view caught on its way back stays under the finger" {
+    let t = card()
+    t.drag("card", 100.0, 0.0, 600.0)
+    for _ in 0..3 { t.frame() }
+    let caught = left(t)
+    assert caught > 10.0
+    t.press("card")
+    t.move_by("card", 10.0, 0.0, 16.0)
+    assert left(t) == caught
+    t.move_by("card", 20.0, 0.0, 32.0)
+    assert left(t) == caught + 20.0
+    let before = left(t)
+    t.release("card")
+    assert left(t) == before
+    t.settle()
+    assert left(t) == 0.0
+}
+
+test "the last bit before the finger lifts counts for the speed" {
+    let t = card()
+    t.press("card")
+    t.wait(300.0)
+    t.move_by("card", 20.0, 0.0, 16.0)
+    t.wait(16.0)
+    t.finger_x += 20.0
+    t.release("card")
+    assert t.app.state.last.speed_x > 900.0
+}
+
+test "a plain spring takes over from a held one" {
+    let t = card()
+    t.press("card")
+    t.move_by("card", 50.0, 0.0, 64.0)
+    t.app.state.plain = true
+    t.settle()
+    assert left(t) > 30.0
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+    t.settle()
+    assert left(t) == 0.0
 }

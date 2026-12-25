@@ -42,7 +42,7 @@ const KEYBOARDS: Record<string, string> = {
 export class DomFabric {
   private send: Send = () => {}
   private animation: Props | null = null
-  private held: Node | null = null
+  private readonly held = new Map<number, Node>()
   private keyed: Node | null = null
   private quiet = true
 
@@ -325,9 +325,9 @@ export class DomFabric {
     const screen = element.closest('.bn-screen') as HTMLElement | null
     if (screen) screen.classList.toggle('bn-scrolled', element.scrollTop > 36)
     if (screen) screen.style.setProperty('--slide', `${-element.scrollTop}px`)
-    if (this.held) {
-      const held = this.held
-      this.held = null
+    const [held] = this.held.values()
+    if (held) {
+      this.held.clear()
       this.send(held.family.handle, 'topTouchCancel', { pageX: 0, pageY: 0 })
     }
     this.send(family.handle, 'topScroll', {
@@ -352,23 +352,25 @@ export class DomFabric {
     if (type === 'topTouchStart') {
       let at = event.target as Element | null
       while (at && !owner.has(at)) at = at.parentElement
-      this.held = at ? (owner.get(at) ?? null) : null
+      const touched = at && owner.get(at)
+      if (touched) this.held.set(event.pointerId, touched)
     }
-    const node = this.held
+    const node = this.held.get(event.pointerId)
     if (!node) return
-    if (type === 'topTouchEnd' || type === 'topTouchCancel') this.held = null
+    if (type === 'topTouchEnd') this.held.delete(event.pointerId)
+    if (type === 'topTouchCancel') this.held.clear()
     const from = this.root.getBoundingClientRect()
     const zoom = from.width / this.root.offsetWidth || 1
     const pageX = (event.clientX - from.x) / zoom
     const pageY = (event.clientY - from.y) / zoom
-    this.touched(node, type, pageX, pageY)
+    this.touched(node, type, pageX, pageY, event.pointerId)
   }
 
   private key(event: KeyboardEvent): void {
     const node = owner.get(event.target as Element)
     if (!node || !pressable(node.props) || !PRESS_KEYS.includes(event.key)) return
     event.preventDefault()
-    if (event.repeat || this.keyed || this.held) return
+    if (event.repeat || this.keyed || this.held.size) return
     this.keyed = node
     this.touchKeyed('topTouchStart')
   }
@@ -381,8 +383,9 @@ export class DomFabric {
     this.touched(node, type, x + width / 2, y + height / 2)
   }
 
-  private touched(node: Node, type: string, pageX: number, pageY: number): void {
-    this.send(node.family.handle, type, { pageX, pageY, identifier: 0, touches: [], changedTouches: [{ pageX, pageY, identifier: 0 }] })
+  private touched(node: Node, type: string, pageX: number, pageY: number, identifier = 0): void {
+    const touches = [...this.held.keys()].map((finger) => ({ identifier: finger }))
+    this.send(node.family.handle, type, { pageX, pageY, identifier, touches, changedTouches: [{ pageX, pageY, identifier }] })
   }
 
   private measure(): void {
