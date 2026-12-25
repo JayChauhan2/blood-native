@@ -203,6 +203,10 @@ export class DomFabric {
   }
 
   private slide(screen: HTMLElement, enter: boolean): void {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      if (!enter) screen.remove()
+      return
+    }
     const sheet = screen.dataset.sheet === '1'
     const away = sheet ? 'translateY(100%)' : 'translateX(100%)'
     const under = screen.previousElementSibling as HTMLElement | null
