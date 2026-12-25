@@ -7,13 +7,13 @@ Thanks for looking inside. The project is young, so a short issue before a big c
 You need:
 
 - Node 22.18, 24.3 or newer.
-- [Blood](https://blood-lang.org) 0.0.22.
+- [Blood](https://blood-lang.org) 0.0.23.
 - A clang that can write WebAssembly: `brew install llvm lld` on a Mac, `sudo apt-get install clang lld` on Ubuntu, or the NDK from Android Studio.
 - `brew install binaryen`, if you want hot reload to be faster.
 - Xcode or Android Studio, only to build an app for a phone.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.22/tools/install/install.sh | sh -s -- --version 0.0.22
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.23/tools/install/install.sh | sh -s -- --version 0.0.23
 npm ci
 node packages/blood-native/bin/blood-native.mjs doctor
 npm test

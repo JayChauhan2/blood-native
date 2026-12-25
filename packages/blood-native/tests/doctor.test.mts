@@ -39,7 +39,7 @@ const java = (root: string, folderName: string, version: string) => {
 
 const fakeTools = (root: string) => {
   const blood = join(root, 'blood')
-  script(blood, 'echo "blood 0.0.22 test"')
+  script(blood, 'echo "blood 0.0.23 test"')
   const clang = join(root, 'clang')
   script(clang, 'echo "wasm32"')
   const linker = join(root, 'wasm-ld')
