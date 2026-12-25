@@ -48,7 +48,7 @@ pub enum Overflow { Visible, Hidden, Scroll }
 pub enum Weight { Auto, Light, Regular, Medium, Semibold, Bold, Heavy, Black }
 
 @derive(Copy, Eq)
-pub enum TextAlign { Auto, Left, Center, Right }
+pub enum TextAlign { Auto, Left, Center, Right, Justify }
 
 @derive(Copy, Eq)
 pub enum Line { None, Under, Through }

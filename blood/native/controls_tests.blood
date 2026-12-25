@@ -420,6 +420,26 @@ priv fn draw_sides(_: Form, mut v: View<FormMsg>) {
     v.list("none", 3, 50.0, Style {}) { v, i => v.text("t", "$i", Style {}) }
 }
 
+priv fn draw_align(_: Form, mut v: View<FormMsg>) {
+    v.col("lines", Style {}) { v =>
+        v.text("left", "Left", Style { text_align: .Left })
+        v.text("center", "Center", Style { text_align: .Center })
+        v.text("right", "Right", Style { text_align: .Right })
+        v.text("justify", "Justify", Style { text_align: .Justify })
+        v.text("auto", "Auto", Style {})
+    }
+}
+
+test "text alignment reaches the phone" {
+    let t = Test.open<Form, FormMsg>(Form {}, draw_align, on_form)
+    assert t.prop("lines/left", "textAlign") == "left"
+    assert t.prop("lines/center", "textAlign") == "center"
+    assert t.prop("lines/right", "textAlign") == "right"
+    assert t.prop("lines/justify", "textAlign") == "justify"
+    assert t.has("lines/auto")
+    assert t.prop("lines/auto", "textAlign") == ""
+}
+
 test "the rows of a list follow the padding of each side" {
     let t = Test.open<Form, FormMsg>(Form {}, draw_sides, on_form)
     for (list, left, right) in [("own", "20.0", "30.0"), ("one", "2.0", "30.0"), ("across", "2.0", "2.0"), ("all", "1.0", "1.0"), ("none", "0.0", "0.0")] {
