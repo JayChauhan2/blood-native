@@ -351,6 +351,10 @@ export class DomFabric {
     const title = document.createElement('div')
     title.className = 'bn-title'
     title.textContent = props.title ?? ''
+    if (props.title) {
+      title.setAttribute('role', 'heading')
+      title.setAttribute('aria-level', '1')
+    }
     if (props.titleColor !== undefined) title.style.color = color(props.titleColor)
     const back = document.createElement('button')
     back.className = 'bn-back'
@@ -367,6 +371,7 @@ export class DomFabric {
     })
     const big = document.createElement('div')
     big.className = 'bn-big'
+    big.setAttribute('aria-hidden', 'true')
     big.textContent = props.title ?? ''
     if (props.largeTitleColor !== undefined) big.style.color = color(props.largeTitleColor)
     element.replaceChildren(back, title, ...parts, big)
