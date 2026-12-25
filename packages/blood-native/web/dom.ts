@@ -179,6 +179,7 @@ export class DomFabric {
     else if (family.view === 'RNSScreen') this.screen(node, element as HTMLElement)
     else if (family.view === 'RNSScreenStackHeaderConfig') this.header(node, element as HTMLElement)
     else this.arrange(family.inner ?? element, node.children.map((child) => this.show(child)), family.view)
+    if (family.view === 'RNSTabsHostIOS') this.tabs(node, element as HTMLElement)
     if (family.view === 'RNSScreenStack') node.children.forEach((child, at) => ((child.family.element as HTMLElement).inert = at < node.children.length - 1))
     family.shown = node
     return element
@@ -280,6 +281,14 @@ export class DomFabric {
         element.addEventListener('change', () => this.send(family.handle, 'topChange', { value: element.checked }))
         return element
       }
+      case 'RNSTabsHostIOS': {
+        const element = make('div', 'tabs')
+        family.inner = make('div', 'pages')
+        element.append(family.inner, make('nav', 'bar'))
+        return element
+      }
+      case 'RNSTabsScreenIOS':
+        return make('div', 'tab')
       default:
         if (family.view.startsWith(BOX)) {
           const box = make('div', 'view')
@@ -397,6 +406,23 @@ export class DomFabric {
     element.replaceChildren(back, title, ...parts, big)
   }
 
+  private tabs(node: Node, element: HTMLElement): void {
+    const { navStateRequest, tabBarTintColor } = node.props
+    const bar = element.lastElementChild as HTMLElement
+    const fill = node.children[0].props.standardAppearance?.tabBarBackgroundColor
+    put(bar, '--tint', tabBarTintColor === undefined ? '' : color(tabBarTintColor))
+    put(bar, 'background', fill === undefined ? '' : color(fill))
+    while (bar.children.length > node.children.length) bar.lastElementChild!.remove()
+    node.children.forEach(({ family, props }, at) => {
+      const open = props.screenKey === navStateRequest.selectedScreenKey
+      ;(family.element as HTMLElement).inert = !open
+      const button = (bar.children[at] ?? bar.appendChild(document.createElement('button'))) as HTMLElement
+      button.replaceChildren(...tabParts(props))
+      say(button, 'aria-current', open ? 'page' : undefined)
+      button.onclick = () => this.send(node.family.handle, 'topTabSelected', { selectedScreenKey: props.screenKey, provenance: ++node.family.count, actionOrigin: 'user' })
+    })
+  }
+
   private scrolled(family: Family, element: HTMLElement): void {
     const screen = element.closest('.bn-screen') as HTMLElement | null
     if (screen) screen.classList.toggle('bn-scrolled', element.scrollTop > 36)
@@ -500,6 +526,22 @@ const pressable = (props: Props): boolean => props.accessible === true && props.
 
 function sharper(sources: Props[] = []): string {
   return sources.length < 2 ? '' : sources.map(({ uri, scale }) => `${uri.replace(/\s/g, '%20')} ${scale}x`).join(', ')
+}
+
+function tabParts({ source, title, badgeValue }: Props): HTMLElement[] {
+  const part = (name: string, text = ''): HTMLElement => {
+    const element = document.createElement(name)
+    element.textContent = text
+    return element
+  }
+  const parts = [part('span', title)]
+  if (source) {
+    const picture = part('i')
+    picture.style.maskImage = `image-set(${source.map(({ uri, scale }: Props) => `url("${uri}") ${scale}x`).join(', ')})`
+    parts.unshift(picture)
+  }
+  if (badgeValue) parts.push(part('b', badgeValue))
+  return parts
 }
 
 function merge(before: Props, change: Props): Props {

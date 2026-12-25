@@ -83,6 +83,7 @@ pub struct Native {
     name: u32
     slot: u32
     n: [f32; 8]
+    by: str
     text: str
 }
 
@@ -91,6 +92,7 @@ priv fn read_native(mut r: Reader, src: [u8]) -> Native {
     let slot = r.word(src)
     let count = r.word(src).to_u64()
     let n: [f32; 8] = [UNSET; 8]
+    let by = ""
     let text = ""
     for i in 0..count {
         let kind = r.word(src)
@@ -98,10 +100,10 @@ priv fn read_native(mut r: Reader, src: [u8]) -> Native {
             let v = r.num(src)
             if i < 8 { n[i] = v }
         } else if kind == 2 {
-            text = r.str(src)
+            by = std.mem.replace(mut text, r.str(src))
         }
     }
-    Native { name, slot, n, text }
+    Native { name, slot, n, by, text }
 }
 
 pub fn Runtime.new<S: std.Storable, Msg: std.Clone + std.Storable>(move state: S) -> Runtime<S, Msg> { Runtime<S, Msg> { state: move state, view: View.new<Msg>(), spare: View.new<Msg>() } }
@@ -209,6 +211,7 @@ priv fn Runtime.listen_new<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     }
     if fresh & N_REFRESH != 0 { r.listen(E_REFRESH, "") }
     if fresh & N_LAYOUT != 0 { r.listen(E_LAYOUT, "layout.x layout.y layout.width layout.height") }
+    if fresh & N_TABS != 0 { r.listen(E_TAB_SELECTED, "provenance actionOrigin selectedScreenKey") }
     if fresh & N_SCREEN != 0 {
         r.listen(E_DISMISSED, "dismissCount")
         r.listen(E_HEADER_BACK_BUTTON_CLICKED, "")
@@ -217,7 +220,7 @@ priv fn Runtime.listen_new<S: std.Storable, Msg: std.Clone + std.Storable>(mut r
     }
 }
 
-pub fn Runtime.dispatch<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move msg: Msg, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
+fn Runtime.dispatch<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, move msg: Msg, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
     let queue: Vec<Msg> = [move msg]
     let turns: u32 = 0
     while !queue.is_empty() && turns < 1000 {
@@ -332,6 +335,10 @@ priv fn Runtime.native<S: std.Storable, Msg: std.Clone + std.Storable>(
         r.insets(e)
     } else if e.name == E_HEADER_HEIGHT_CHANGE {
         r.bar_height(e)
+    } else if e.name == E_TAB_SELECTED {
+        r.tab_moved(e, on)
+    } else if e.name == E_LAYOUT {
+        r.tab_room(e)
     } else if e.name == E_REFRESH {
         r.pulls.push(e.slot)
         r.signal(e, on)
@@ -458,7 +465,10 @@ priv fn Runtime.page_of<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runti
 }
 
 priv fn Runtime.bar_over<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, id: Id) -> BarHeight {
-    if r.page_of(id) == r.view.scrolls.len() { return BarHeight {} }
+    let page = r.page_of(id)
+    if page == r.view.scrolls.len() { return BarHeight {} }
+    let head = r.view.scrolls[page].head
+    if head != UNSET { return BarHeight { now: head, tall: head } }
     let at = r.view.tree.find(id)
     while at != NONE {
         let node = r.view.tree.nodes[at.to_u64()].id
@@ -479,7 +489,7 @@ priv fn Runtime.landing<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runti
 priv fn Runtime.end_of<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, id: Id) -> f32 {
     let page = r.page_of(id)
     if page == r.view.scrolls.len() || r.view.scrolls[page].long == 0.0 { return 0.0 }
-    r.view.scrolls[page].long - r.view.scrolls[page].height + r.env.bottom
+    r.view.scrolls[page].long - r.view.scrolls[page].height + r.view.scrolls[page].foot
 }
 
 priv fn Runtime.settle_page<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>) {
@@ -578,8 +588,14 @@ priv fn Runtime.go_back<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: R
 
 priv fn View.back_msg<Msg>(v: View<Msg>) -> u32 {
     let found = NONE
-    for i in 0..v.tree.nodes.len() {
-        if v.tree.nodes[i].flags & F_SCREEN != 0 && v.tree.nodes[i].signal != NONE { found = v.tree.nodes[i].signal }
+    let i: u64 = 0
+    while i < v.tree.nodes.len() {
+        if v.tree.nodes[i].flags & F_CLOSED != 0 {
+            i = v.tree.nodes[i].end.to_u64()
+            continue
+        }
+        if v.tree.nodes[i].takes_back() && v.tree.nodes[i].signal != NONE { found = v.tree.nodes[i].signal }
+        i += 1
     }
     found
 }
@@ -703,7 +719,7 @@ priv fn Runtime.foreign_event<S: std.Storable, Msg: std.Clone + std.Storable>(
     r.ask_view(Probe { id, kind: P_EVENT, trail: r.trail(at), status: name, text: body.clone() }, draw, on)
 }
 
-pub fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, from: u32) -> Vec<Id> {
+fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<S, Msg>, from: u32) -> Vec<Id> {
     let out: Vec<Id> = []
     let at = from
     while at != NONE {
@@ -713,7 +729,7 @@ pub fn Runtime.trail<S: std.Storable, Msg: std.Clone + std.Storable>(r: Runtime<
     out
 }
 
-pub fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
+fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     mut r: Runtime<S, Msg>,
     move probe: Probe,
     draw: fn(S, mut View<Msg>) -> (),
@@ -730,6 +746,7 @@ pub fn Runtime.ask_view<S: std.Storable, Msg: std.Clone + std.Storable>(
     r.view.springs = std.mem.take(mut r.spare.springs)
     r.view.inputs = std.mem.take(mut r.spare.inputs)
     r.view.names = std.mem.take(mut r.spare.names)
+    r.view.tab_bars = std.mem.take(mut r.spare.tab_bars)
     if move reply is .Some(msg) { r.dispatch(move msg, on) }
 }
 
@@ -738,6 +755,7 @@ priv fn Runtime.lend<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runt
     r.spare.springs = std.mem.take(mut r.view.springs)
     r.spare.inputs = std.mem.take(mut r.view.inputs)
     r.spare.names = std.mem.take(mut r.view.names)
+    r.spare.tab_bars = std.mem.take(mut r.view.tab_bars)
     r.spare.now = r.now
     r.spare.offset = r.offset
     r.spare.pressed = r.view.pressed
@@ -797,6 +815,7 @@ priv fn Runtime.render<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Ru
     std.mem.swap(mut r.view, mut r.spare)
     r.view.drop_springs()
     r.view.drop_scrolls()
+    r.view.keep_tab_bars()
     if r.listening & N_FIELD != 0 { r.sync_inputs() }
     if !r.flips.is_empty() { r.sync_switches() }
     if !r.pulls.is_empty() { r.sync_pulls() }

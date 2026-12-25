@@ -23,7 +23,7 @@ pub struct Parts {
     left: u32 = NONE
 }
 
-priv const FILL: Style = Style { position: .Absolute, left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 }
+const FILL: Style = Style { position: .Absolute, left: 0.0, right: 0.0, top: 0.0, bottom: 0.0 }
 
 pub fn View.stack<Msg>(mut v: View<Msg>, key: str, body: |mut View<Msg>| -> ()) {
     let i = v.begin(key, V_STACK, Style { flex: 1.0 })
@@ -65,12 +65,18 @@ pub fn View.screen<Msg>(mut v: View<Msg>, key: str, s: Screen, body: |mut View<M
     let outer_bar = v.bar
     let outer_under = v.under_bar
     let outer_slides = v.slides
+    let outer_head = v.head
+    let outer_env = v.env
+    if !android && !(s.presentation is .Push) { v.env = v.phone }
     v.slides = false
+    v.head = UNSET
     v.under_bar = if bar && !android { page } else { NONE }
     if !v.skips() { body(mut v) }
     let slides = v.slides || s.large_title
     v.slides = outer_slides
     v.under_bar = outer_under
+    v.head = outer_head
+    v.env = outer_env
     let parts = std.mem.replace(mut v.parts, move outer)
     let icons = v.bar
     v.bar = outer_bar
@@ -148,7 +154,7 @@ priv fn View.part<Msg>(mut v: View<Msg>, key: str, label: str, side: u32, msg: u
 
 pub fn View.on_back<Msg>(mut v: View<Msg>, move msg: Msg) {
     let i = v.parent()
-    while i != NONE && v.tree.nodes[i.to_u64()].flags & F_SCREEN == 0 { i = v.tree.nodes[i.to_u64()].parent }
+    while i != NONE && !v.tree.nodes[i.to_u64()].takes_back() { i = v.tree.nodes[i.to_u64()].parent }
     if i != NONE { v.tree.nodes[i.to_u64()].signal = v.keep(move msg) }
 }
 

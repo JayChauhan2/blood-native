@@ -6,6 +6,7 @@ pub const N_SWITCH: u32 = 4
 pub const N_REFRESH: u32 = 8
 pub const N_SCREEN: u32 = 16
 pub const N_LAYOUT: u32 = 32
+pub const N_TABS: u32 = 64
 
 pub const P_NONE: u32 = 0
 pub const P_TEXT: u32 = 1
@@ -38,6 +39,8 @@ pub struct Scroll {
     last: u64 = 0
     turn: u32 = 0
     long: f32 = 0.0
+    head: f32 = UNSET
+    foot: f32 = 0.0
     page: bool = false
     over: bool = true
 }
@@ -92,6 +95,9 @@ pub struct View<Msg> {
     top_bar: Option<StatusBar> = .None
     names: Vec<str> = []
     problem: str = ""
+    tab_bars: Vec<TabBar> = []
+    head: f32 = UNSET
+    phone: Env = Env {}
     now: i64 = 0
     offset: i64 = 0
 }
@@ -100,6 +106,7 @@ pub fn View.new<Msg>() -> View<Msg> { View<Msg> { tree: Tree { text: std.bytes.B
 
 pub fn View.start<Msg>(mut v: View<Msg>, env: Env) {
     v.env = env
+    v.phone = env
     v.tree.clear()
     v.msgs.clear()
     v.open.clear()
@@ -112,6 +119,7 @@ pub fn View.start<Msg>(mut v: View<Msg>, env: Env) {
     v.bar = .Auto
     v.top_bar = .None
     v.problem = ""
+    v.head = UNSET
     v.turn += 1
     v.tree.nodes.push(Node { id: ROOT, scope: ROOT, view: V_ROOT, parent: NONE, style: Style { height_pct: 100.0, background: v.paper() } })
     v.open.push(0)

@@ -13,6 +13,7 @@ const groups: Record<string, Record<string, string>> = {
     HEADER_PART: 'RNSScreenStackHeaderSubview',
     SVG: 'RNSVGSvgView', SVG_ANDROID: 'RNSVGSvgViewAndroid', SVG_GROUP: 'RNSVGGroup',
     SVG_PATH: 'RNSVGPath', SVG_CIRCLE: 'RNSVGCircle', SVG_RECT: 'RNSVGRect', SVG_LINE: 'RNSVGLine',
+    TABS: 'RNSTabsHostIOS', TABS_ANDROID: 'RNSTabsHostAndroid', TAB: 'RNSTabsScreenIOS', TAB_ANDROID: 'RNSTabsScreenAndroid',
   },
   K: Object.fromEntries(`flex flexGrow flexShrink flexBasis width height minWidth minHeight maxWidth maxHeight aspectRatio gap rowGap columnGap
     padding paddingHorizontal paddingVertical paddingTop paddingRight paddingBottom paddingLeft
@@ -35,12 +36,15 @@ const groups: Record<string, Record<string, string>> = {
     trackTintColor url uri selectable blurEffect largeTitleHideShadow topInsetEnabled progressViewOffset gestureResponseDistance nativeBackButtonDismissalEnabled preventNativeDismiss consumeTopInset type
     largeTitleBackgroundColor backButtonDisplayMode sheetLargestUndimmedDetent onLayout cursorColor selectionHandleColor statusBarStyle edges scrollToOverflowEnabled
     bbWidth bbHeight minX minY vbWidth vbHeight align meetOrSlice d cx cy r x y rx ry x1 y1 x2 y2
-    fill fillOpacity fillRule stroke strokeOpacity strokeWidth strokeLinecap strokeLinejoin strokeMiterlimit propList`
+    fill fillOpacity fillRule stroke strokeOpacity strokeWidth strokeLinecap strokeLinejoin strokeMiterlimit propList
+    navStateRequest rejectStaleNavStateUpdates tabBarTintColor screenKey isTitleUndefined badgeValue iconType iconResourceName iconImageSource
+    iconImageRenderingMode imageIconResource specialEffects standardAppearance scrollEdgeAppearance nativeContainerBackgroundColor tabBarRespectsIMEInsets`
     .split(/\s+/).map((name) => [name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase(), name])),
   E: Object.fromEntries(`topTouchStart topTouchMove topTouchEnd topTouchCancel topScroll topScrollBeginDrag topScrollEndDrag topMomentumScrollEnd
     topChange topFocus topBlur topSubmitEditing topEndEditing topKeyPress topSelectionChange topContentSizeChange topLayout topRefresh
     topLoad topError topDismissed topHeaderBackButtonClicked topWillAppear topAppear topWillDisappear topDisappear
-    topNativeDismissCancelled topInsetsChange topPressHeaderBarButtonItem topChangeText topRequestClose topShow topAccessibilityAction topAccessibilityTap topTextLayout topHeaderHeightChange`
+    topNativeDismissCancelled topInsetsChange topPressHeaderBarButtonItem topChangeText topRequestClose topShow topAccessibilityAction topAccessibilityTap topTextLayout topHeaderHeightChange
+    topTabSelected`
     .split(/\s+/).map((name) => [name.slice(3).replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase(), name])),
   S: Object.fromEntries(`none auto flex-start center flex-end stretch baseline space-between space-around space-evenly row column row-reverse
     column-reverse wrap nowrap absolute relative visible hidden scroll normal italic underline line-through left right justify tabular-nums
@@ -49,7 +53,8 @@ const groups: Record<string, Record<string, string>> = {
     sentences words characters blurAndSubmit submit newline small large button header link image text search_role switch checkbox
     ui-monospace ui-serif ui-rounded monospace serif SystemCondensed sans-serif-condensed box-none box-only push modal formSheet transparentModal fullScreenModal
     fade slide_from_right slide_from_bottom flip simple_push while-editing dark light username password oneTimeCode
-    fast Normal pageSheet minimal slide_from_left`
+    fast Normal pageSheet minimal slide_from_left
+    sfSymbol template`
     .split(/\s+/).map((name) => [(/^\d/.test(name) ? 'W' : '') + name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').replace(/-/g, '_').toUpperCase(), name === 'search_role' ? 'search' : name])),
   C: Object.fromEntries(`focus blur setTextAndSelection scrollTo scrollToEnd setValue setNativeValue setNativeRefreshing setRefreshing flashScrollIndicators`
     .split(/\s+/).map((name) => [name.replace(/([a-z0-9])([A-Z])/g, '$1_$2').toUpperCase(), name])),

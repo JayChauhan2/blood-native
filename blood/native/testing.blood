@@ -290,7 +290,7 @@ priv fn Test.touch<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S
     t.numbers(slot, name, [t.fingers.len().to_f32(), finger.to_f32(), 1.0, 1.0])
 }
 
-priv fn Test.slot<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Msg>, path: str) -> u32 {
+fn Test.slot<S: std.Storable, Msg: std.Clone + std.Storable>(t: Test<S, Msg>, path: str) -> u32 {
     let at = t.app.view.tree.find(Id.of(path))
     if at == NONE { NONE } else { t.app.view.tree.nodes[at.to_u64()].slot }
 }
@@ -378,6 +378,32 @@ pub fn Test.blur<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, 
 
 pub fn Test.swipe_back<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) { t.event(path, E_DISMISSED) }
 
+pub fn Test.open_tab<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) {
+    let at = t.app.view.tree.find(Id.of(path))
+    assert at != NONE
+    let bar = t.app.view.tree.nodes[at.to_u64()].parent
+    let moves = 1u32
+    for b in t.app.view.tab_bars { if b.id == t.app.view.tree.nodes[bar.to_u64()].id { moves += b.moves } }
+    t.tab_moved(path, moves, "user")
+}
+
+fn Test.tab_moved<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str, moves: u32, by: str) {
+    let at = t.app.view.tree.find(Id.of(path))
+    let bar = t.app.view.tree.nodes[at.to_u64()].parent
+    let w = Wire {}
+    w.word(EV_NATIVE)
+    w.word(E_TAB_SELECTED)
+    w.word(t.app.view.tree.nodes[bar.to_u64()].slot)
+    w.word(3)
+    w.word(1)
+    w.num(moves.to_f32())
+    w.word(2)
+    w.str(by)
+    w.word(2)
+    w.str(t.app.view.tree.attr_str(at, K_SCREEN_KEY))
+    t.feed(w)
+}
+
 pub fn Test.pull<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, path: str) {
     let from = Id.of(path)
     if t.slot(path) != NONE && t.app.view.tree.nodes[t.app.view.tree.find(from).to_u64()].signal != NONE {
@@ -415,7 +441,7 @@ pub fn Test.bar_height<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Te
     t.numbers(slot, E_HEADER_HEIGHT_CHANGE, [height])
 }
 
-priv fn Test.numbers<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, slot: u32, name: u32, values: Vec<f32>) {
+fn Test.numbers<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>, slot: u32, name: u32, values: Vec<f32>) {
     let w = Wire {}
     w.word(EV_NATIVE)
     w.word(name)

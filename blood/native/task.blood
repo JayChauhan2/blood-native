@@ -1,6 +1,6 @@
 namespace native
 
-pub fn View.task<Msg>(mut v: View<Msg>, key: str, kind: u32, sig: u64) -> u64 {
+fn View.task<Msg>(mut v: View<Msg>, key: str, kind: u32, sig: u64) -> u64 {
     let id = v.id(key)
     let parent = v.parent()
     v.tasks.push(Task { id, parent, sig, kind })

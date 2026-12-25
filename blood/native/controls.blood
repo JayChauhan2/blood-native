@@ -212,11 +212,12 @@ pub struct ScrollOptions {
 
 priv fn View.starts_page<Msg>(v: View<Msg>) -> bool { v.under_bar != NONE && v.parent() == v.under_bar && v.tree.nodes.len() == v.under_bar.to_u64() + 1 }
 
-priv fn View.above_home<Msg>(v: View<Msg>, s: Style) -> Style {
-    if !v.starts_page() || s.padding_bottom == UNSET { return s }
-    let rest = s.padding_bottom - v.env.bottom
-    Style { padding_bottom: if rest > 0.0 { rest } else { 0.0 }, ..s }
+priv fn View.between_bars<Msg>(v: View<Msg>, s: Style) -> Style {
+    if !v.starts_page() { return s }
+    Style { padding_top: beyond(s.padding_top, v.head), padding_bottom: beyond(s.padding_bottom, v.env.bottom), ..s }
 }
+
+priv fn beyond(space: f32, bar: f32) -> f32 { if space == UNSET || bar == UNSET { space } else if space > bar { space - bar } else { 0.0 } }
 
 priv fn View.open_scroll<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOptions, across: bool) -> u32 {
     let android = v.env.platform is .Android
@@ -263,11 +264,15 @@ priv fn View.over_zero<Msg>(mut v: View<Msg>, i: u32) -> bool {
     let id = v.tree.nodes[i.to_u64()].id
     for at in 0..v.scrolls.len() {
         if v.scrolls[at].id == id {
-            if v.probe.kind == P_NONE { v.scrolls[at].turn = v.turn }
+            if v.probe.kind == P_NONE {
+                v.scrolls[at].turn = v.turn
+                v.scrolls[at].head = v.head
+                v.scrolls[at].foot = v.env.bottom
+            }
             return v.scrolls[at].over
         }
     }
-    if v.probe.kind == P_NONE { v.scrolls.push(Scroll { id, height: v.env.height, width: v.env.width, turn: v.turn, page: true }) }
+    if v.probe.kind == P_NONE { v.scrolls.push(Scroll { id, height: v.env.height, width: v.env.width, turn: v.turn, head: v.head, foot: v.env.bottom, page: true }) }
     true
 }
 
@@ -313,7 +318,7 @@ pub fn View.scroll<Msg>(mut v: View<Msg>, key: str, s: Style, body: |mut View<Ms
 }
 
 pub fn View.scroll_with<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOptions, body: |mut View<Msg>| -> ()) {
-    let inside = v.above_home(s)
+    let inside = v.between_bars(s)
     let _ = v.open_scroll(key, s, o, false)
     defer v.close()
     let _ = v.open_content(inside, false)
@@ -333,7 +338,7 @@ pub fn View.strip<Msg>(mut v: View<Msg>, key: str, s: Style, o: ScrollOptions, b
 
 pub fn View.list<Msg>(mut v: View<Msg>, key: str, count: u64, row: f32, s: Style, body: |mut View<Msg>, u64| -> ()) {
     let id = v.id(key)
-    let s = v.above_home(s)
+    let s = v.between_bars(s)
     let i = v.open_scroll(key, s, ScrollOptions {}, false)
     v.tree.nodes[i.to_u64()].flags |= F_LIST
     defer v.close()

@@ -4,7 +4,7 @@ How to write an app with Blood Native. Every example on this page is compiled by
 
 You need only a little Blood to start: structs, enums, `match` and closures. `blood guide` prints the language guide.
 
-[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
+[The shape of an app](#the-shape-of-an-app) · [Layout](#layout-and-text) · [Style](#style) · [Presses](#presses) · [Fields](#fields-and-switches) · [Pictures](#pictures) · [Lists](#scrolling-and-lists) · [Screens](#screens) · [Tabs](#tabs) · [Outside world](#the-outside-world) · [Expo modules](#expo-modules) · [Native views](#native-views) · [Motion](#motion) · [Saving](#saving) · [Tests](#tests) · [Release](#release) · [Blood's version](#the-version-of-blood)
 
 <!-- blood
 @derive(Eq, std.Json)
@@ -18,17 +18,22 @@ pub struct State {
     seconds: u64 = 0
     power: str = ""
     left: i64 = 0
-    place: str = ""
+    pressed: str = ""
     people: Vec<str> = []
+    place: Place = .People
 }
+
+@derive(Copy, Eq, std.Json)
+pub enum Place { People, News }
 
 @derive(Eq)
 pub enum Msg {
+    Show(Place)
     Name(str)
     News(bool)
     Loaded(bool, str)
     Power(str)
-    Place(str)
+    Pressed(str)
     Ready
     Found(bool, str)
     Open(u64)
@@ -59,7 +64,7 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             native.Choice<Msg> { label: "Remove", msg: .Remove, danger: true }
         ])
         .Remove => { s.people = [] }
-        .Place(at) => { s.place = move at }
+        .Pressed(at) => { s.pressed = move at }
         _ => ()
     }
 }
@@ -309,6 +314,35 @@ v.stack("steps") { v =>
 
 The bar has the color of the page, or the one you give as `bar`. If the first thing in a screen is a scroll view or a list, the page slides under the bar on iOS, and from iOS 26 the bar is glass. `cmds.scroll_to` with `0.0` goes to the top of the page, just below the bar.
 
+## Tabs
+
+`v.tabs` is the phone's own tab bar: `UITabBarController` on iOS, Material's bottom bar on Android. A tab is open because the state says so. The third argument of `v.tab` is true for the open tab, and the fourth is the message for a tap on it:
+
+```blood
+v.tabs("tabs", native.Tabs { tint: BLOOD }) { v =>
+    v.tab("people", native.Tab { title: "People", symbol: "person.2.fill", icon: "people.png" }, s.place is .People, .Show(.People)) { v =>
+        v.scroll("page", native.Style { padding_top: v.env.top, padding_bottom: v.env.bottom + 20.0 }) { v => v.text("hi", "Hello", native.Style {}) }
+    }
+    v.tab("news", native.Tab { title: "News", symbol: "bell.fill", icon: "news.png", badge: "3" }, s.place is .News, .Show(.News)) { v =>
+        v.stack("nav") { v =>
+            v.screen("all", native.Screen { title: "News" }) { v => v.text("none", "Nothing new", native.Style {}) }
+        }
+    }
+}
+```
+
+`State` has `place: Place`, and `on` answers `.Show(place)` with `s.place = place`. If `on` doesn't change the state, the phone goes back to the tab that the state names. A tap on the tab that is already open sends its message again and scrolls its page to the top.
+
+`symbol` is the name of one of Apple's [SF Symbols](https://developer.apple.com/sf-symbols/), for iOS. `icon` is a picture in `assets`, 24 points wide, for Android and the browser, and for iOS when there is no `symbol`. Only its shape counts, because the phone fills it with the color of the tab. `badge` is a short text on the icon, and an empty one shows nothing.
+
+A page is drawn when its tab is opened for the first time. From then on it stays, with its scroll position, its open screens and its timers. A screen that should cover the bar belongs next to the tabs, in a stack around them. On Android that is true for sheets and modals too, while on iOS they cover the bar by themselves.
+
+In a tab, `v.env.top` and `v.env.bottom` are the room for the status bar and the tab bar. On iOS the page reaches under the bar. On Android and in the browser it ends above the bar, so `v.env.bottom` is zero there. Android's bar moves up with the keyboard and takes the page along, so `v.env.keyboard` is zero there too. `v.on_back` in a tab is for Android's back button while no screen is open in that tab, for example to go to the first tab.
+
+`tint` is the color of the open tab, and `bar` the color of the bar. Without them the phone chooses, in light and dark mode. From iOS 26 the bar is glass and ignores `bar`.
+
+Give an app two to five tabs, and call `v.tab` directly in `v.tabs`. Android makes a new bar when a tab comes or goes, and then every page starts at its top.
+
 ## The outside world
 
 Work that answers later is declared in `draw`, like a view. It starts when it first appears. When you stop drawing it, it is cancelled, and a request that is still running is aborted.
@@ -500,7 +534,7 @@ A view of another library, such as a map or a video, can be drawn by name too. I
 priv fn draw_map(_: State, mut v: native.View<Msg>) {
     let props = r#"{"initialRegion":{"latitude":41.0,"longitude":29.0,"latitudeDelta":0.2,"longitudeDelta":0.2}}"#
     v.native("map", "RNMapsMapView", props, native.Style { height: 240.0, radius: 16.0, overflow: .Hidden }) { v =>
-        v.on_event("onPress") { move e => .Place(e.body.clone()) }
+        v.on_event("onPress") { move e => .Pressed(e.body.clone()) }
     }
 }
 ```
@@ -552,7 +586,7 @@ test "a press on the map" {
     let t = native.Test.open<State, Msg>(State {}, draw_map, on)
     assert t.prop("map", "initialRegion").contains("41.0")
     t.view_event("map", "onPress", "{\"coordinate\":{\"latitude\":41.2,\"longitude\":29.1}}")
-    assert t.app.state.place.contains("41.2")
+    assert t.app.state.pressed.contains("41.2")
 }
 ```
 
@@ -607,6 +641,7 @@ test "adding a person" {
 | `press_with`, `release_with` | The same with one of several fingers, by number |
 | `type_text`, `submit`, `flip`, `focus`, `blur` | Use a field or a switch |
 | `back`, `swipe_back`, `pull`, `scroll_to` | Move around |
+| `open_tab` | Tap a tab in the bar, such as `"tabs/news"` |
 | `wait(ms)`, `settle()` | Let timers and springs run |
 | `reply(module, status, body)` | Answer a call, a request or a question (`"http"`, `"storage"`, `"alert"`) |
 | `called(module, method)` | The arguments of the last call |

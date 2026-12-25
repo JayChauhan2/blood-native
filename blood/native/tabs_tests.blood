@@ -1,0 +1,333 @@
+namespace native
+
+@derive(Copy, Eq)
+enum Place { Home, List, Me, Nowhere }
+
+@derive(Eq)
+enum PlaceMsg { Show(Place), Deeper, Shallower, Named(str), Top }
+
+struct Places {
+    at: Place = .Home
+    shown: u32 = 0
+    locked: bool = false
+    deep: bool = false
+    look: Presentation = .Push
+    extra: bool = true
+    name: str = ""
+    badge: str = ""
+    tint: Color = Color { argb: 0 }
+    bar: Color = Color { argb: 0 }
+}
+
+priv fn draw_places(s: Places, mut v: View<PlaceMsg>) {
+    v.tabs("tabs", Tabs { tint: s.tint, bar: s.bar }) { v =>
+        v.tab("home", Tab { title: "Home", symbol: "house.fill", icon: "home.png" }, s.at is .Home, .Show(.Home)) { v =>
+            v.status_bar(.Light)
+            let padding_top = v.env.top + 12.0
+            let padding_bottom = v.env.bottom + 20.0
+            v.scroll("page", Style { padding_top, padding_bottom }) { v =>
+                v.text("title", "Home ${v.env.top} ${v.env.bottom}", Style {})
+                v.field("name", s.name, Field {}, Style {}) { move t => .Named(move t) }
+                v.col("up", Style {}) { v =>
+                    v.on_press(.Top)
+                    v.text("label", "Up", Style {})
+                }
+            }
+        }
+        v.tab("list", Tab { title: "List", symbol: "list.bullet", badge: s.badge.clone() }, s.at is .List, .Show(.List)) { v =>
+            v.status_bar(.Dark)
+            v.list("rows", 1000, 50.0, Style {}) { v, i => v.text("t", "Row $i", Style {}) }
+        }
+        if s.extra { v.tab("me", Tab { title: "Me", icon: "me.png" }, s.at is .Me, .Show(.Me)) { v => draw_me(s, mut v) } }
+    }
+}
+
+priv fn draw_me(s: Places, mut v: View<PlaceMsg>) {
+    v.on_back(.Show(.Home))
+    v.stack("nav") { v =>
+        v.screen("first", Screen { title: "Me" }) { v =>
+            v.col("more", Style {}) { v =>
+                v.on_press(.Deeper)
+                v.text("label", "More ${v.env.top} ${v.env.bottom}", Style {})
+            }
+        }
+        if s.deep {
+            v.screen("second", Screen { title: "More", presentation: s.look }) { v =>
+                v.on_back(.Shallower)
+                v.text("label", "More ${v.env.top} ${v.env.bottom}", Style {})
+            }
+        }
+    }
+}
+
+priv fn on_places(mut s: Places, move msg: PlaceMsg, mut cmds: Cmds<PlaceMsg>) {
+    match move msg {
+        .Show(place) => {
+            s.shown += 1
+            if !s.locked { s.at = place }
+        }
+        .Deeper => { s.deep = true }
+        .Shallower => { s.deep = false }
+        .Named(t) => { s.name = move t }
+        .Top => cmds.scroll_to("tabs/home/page", 0.0)
+    }
+}
+
+priv fn places(platform: Platform, move s: Places) -> Test<Places, PlaceMsg> {
+    Test.open_in<Places, PlaceMsg>(move s, Env { platform }, draw_places, on_places)
+}
+
+priv fn Test.redraw<S: std.Storable, Msg: std.Clone + std.Storable>(mut t: Test<S, Msg>) {
+    let w = Wire {}
+    w.word(EV_REDRAW)
+    t.feed(w)
+}
+
+priv fn asks(key: str, count: u32) -> str { "{\"selectedScreenKey\":\"$key\",\"baseProvenance\":$count}" }
+
+test "the open tab is the one in the state" {
+    for platform in [Platform.Ios, Platform.Android] {
+        let t = places(platform, Places {})
+        assert t.prop("tabs", "navStateRequest") == asks("home", 0)
+        t.open_tab("tabs/me")
+        assert t.app.state.at is .Me
+        assert t.prop("tabs", "navStateRequest") == asks("me", 1)
+        t.open_tab("tabs/list")
+        assert t.prop("tabs", "navStateRequest") == asks("list", 2)
+    }
+    let later = places(.Ios, Places { at: .Me })
+    assert later.prop("tabs", "navStateRequest") == asks("me", 0)
+}
+
+test "a phone that moved to a tab the state refuses is sent back" {
+    let t = places(.Ios, Places { locked: true })
+    t.open_tab("tabs/me")
+    assert t.app.state.at is .Home
+    assert t.prop("tabs", "navStateRequest") == asks("home", 1)
+    assert !t.has("tabs/me/nav")
+    t.open_tab("tabs/me")
+    assert t.prop("tabs", "navStateRequest") == asks("home", 2)
+}
+
+test "the phone's report of our own change is not a tap" {
+    let t = places(.Ios, Places {})
+    t.tab_moved("tabs/home", 0, "programmatic-js")
+    t.tab_moved("tabs/me", 7, "programmatic-js")
+    assert t.app.state.shown == 0
+    assert t.app.state.at is .Home
+    t.tab_moved("tabs/list", 8, "implicit")
+    assert t.app.state.at is .List
+    assert t.prop("tabs", "navStateRequest") == asks("list", 8)
+}
+
+test "a tap on the open tab sends its message again" {
+    let t = places(.Ios, Places {})
+    t.open_tab("tabs/home")
+    t.open_tab("tabs/home")
+    assert t.app.state.shown == 2
+    assert t.app.state.at is .Home
+}
+
+test "a page is drawn when its tab is first open, and stays" {
+    let t = places(.Ios, Places {})
+    assert t.has("tabs/home/page/title")
+    assert !t.has("tabs/me/nav")
+    assert !t.has("tabs/list/rows")
+    t.open_tab("tabs/list")
+    t.scroll_to("tabs/list/rows", 5000.0)
+    let row = t.slot("tabs/list/rows/100")
+    assert row != NONE
+    t.open_tab("tabs/me")
+    assert t.has("tabs/home/page/title")
+    assert t.slot("tabs/list/rows/100") == row
+    t.open_tab("tabs/list")
+    assert t.slot("tabs/list/rows/100") == row
+}
+
+test "a state without an open tab shows the first one" {
+    let t = places(.Ios, Places { at: .Nowhere })
+    assert t.prop("tabs", "navStateRequest") == asks("home", 0)
+}
+
+test "each phone gets its own icon" {
+    let ios = places(.Ios, Places {})
+    assert ios.prop("tabs/home", "iconType") == "sfSymbol"
+    assert ios.prop("tabs/home", "iconResourceName") == "house.fill"
+    assert ios.prop("tabs/home", "iconImageSource") == ""
+    assert ios.prop("tabs/me", "iconType") == "image"
+    assert ios.prop("tabs/me", "iconImageSource") == "me.png"
+    assert ios.prop("tabs/me", "iconImageRenderingMode") == "template"
+    assert ios.prop("tabs/me", "title") == "Me"
+    assert ios.prop("tabs/me", "isTitleUndefined") == "false"
+    let android = places(.Android, Places {})
+    assert android.prop("tabs/home", "imageIconResource") == "home.png"
+    assert android.prop("tabs/home", "iconResourceName") == ""
+    assert android.prop("tabs/list", "imageIconResource") == ""
+    assert android.prop("tabs/list", "title") == "List"
+}
+
+test "the browser preview gets the picture, and its bar is below the page" {
+    let t = places(.Web, Places {})
+    assert t.prop("tabs/home", "source") == "home.png"
+    assert !t.sketch().contains("house.fill")
+    assert t.text("tabs/home/page/title") == "Home 59.0 0.0"
+    assert t.prop("tabs/home/page/~content", "paddingTop") == "71.0"
+    t.open_tab("tabs/me")
+    assert t.app.state.at is .Me
+    assert t.text("tabs/me/nav/first/more") == "More 59.0 0.0"
+}
+
+test "a badge comes and goes" {
+    for platform in [Platform.Ios, Platform.Android] {
+        let t = places(platform, Places {})
+        assert !t.sketch().contains("badgeValue")
+        t.app.state.badge = "3"
+        t.redraw()
+        assert t.prop("tabs/list", "badgeValue") == "3"
+        t.app.state.badge = ""
+        t.redraw()
+        assert !t.sketch().contains("badgeValue")
+    }
+}
+
+test "a stack in a tab opens and closes its own screens" {
+    for platform in [Platform.Ios, Platform.Android] {
+        let t = places(platform, Places { at: .Me })
+        t.tap("tabs/me/nav/first/more")
+        assert t.has("tabs/me/nav/second/label")
+        t.open_tab("tabs/home")
+        assert t.has("tabs/me/nav/second/label")
+        t.open_tab("tabs/me")
+        t.swipe_back("tabs/me/nav/second")
+        assert !t.has("tabs/me/nav/second")
+        assert t.has("tabs/me/nav/first/more")
+    }
+}
+
+test "the back button belongs to the open tab" {
+    let t = places(.Android, Places { at: .Me, deep: true })
+    t.back()
+    assert !t.app.state.deep
+    assert t.app.state.at is .Me
+    assert t.screen.back
+    t.back()
+    assert t.app.state.at is .Home
+    assert !t.screen.back
+    t.back()
+    assert t.app.state.shown == 1
+}
+
+test "the status bar follows the open tab" {
+    let t = places(.Ios, Places {})
+    assert t.called("statusbar", "style") == "[\"light\"]"
+    t.open_tab("tabs/list")
+    assert t.called("statusbar", "style") == "[\"dark\"]"
+    t.open_tab("tabs/me")
+    assert t.called("statusbar", "style") == "[\"auto\"]"
+    t.open_tab("tabs/home")
+    assert t.called("statusbar", "style") == "[\"light\"]"
+}
+
+test "a page is clear of both bars, and counts them once" {
+    let ios = places(.Ios, Places {})
+    assert ios.text("tabs/home/page/title") == "Home 59.0 83.0"
+    assert ios.prop("tabs/home/page", "contentInsetAdjustmentBehavior") == "automatic"
+    assert ios.prop("tabs/home/page/~content", "paddingTop") == "12.0"
+    assert ios.prop("tabs/home/page/~content", "paddingBottom") == "20.0"
+    let android = places(.Android, Places {})
+    assert android.text("tabs/home/page/title") == "Home 59.0 0.0"
+    assert android.prop("tabs/home/~page", "edges").contains("\"bottom\":true")
+    assert android.prop("tabs/home/page/~content", "paddingTop") == "71.0"
+    assert android.prop("tabs/home/page/~content", "paddingBottom") == "20.0"
+}
+
+priv fn draw_keyboard(_: Places, mut v: View<PlaceMsg>) {
+    v.tabs("tabs", Tabs {}) { v => v.tab("home", Tab { title: "Home" }, true, .Show(.Home)) { v => v.text("inside", "${v.env.keyboard}", Style {}) } }
+    v.text("outside", "${v.env.keyboard}", Style {})
+}
+
+test "Android's bar and page move up with the keyboard" {
+    for (platform, moves, inside) in [(Platform.Ios, "", "300.0"), (Platform.Android, "true", "0.0")] {
+        let t = Test.open_in<Places, PlaceMsg>(Places {}, Env { platform, keyboard: 300.0 }, draw_keyboard, on_places)
+        assert t.prop("tabs", "tabBarRespectsIMEInsets") == moves
+        assert t.text("tabs/home/inside") == inside
+        assert t.text("outside") == "300.0"
+    }
+}
+
+test "the room for the bars is what the phone says" {
+    let t = places(.Ios, Places {})
+    let before = t.screen.commits
+    t.numbers(t.slot("tabs/home/~head"), E_LAYOUT, [0.0, 59.0, 0.0, 83.0])
+    assert t.screen.commits == before
+    t.numbers(t.slot("tabs/home/~head"), E_LAYOUT, [0.0, 24.0, 0.0, 53.0])
+    assert t.text("tabs/home/page/title") == "Home 24.0 53.0"
+    assert t.prop("tabs/home/page/~content", "paddingTop") == "12.0"
+    t.open_tab("tabs/me")
+    assert t.text("tabs/me/nav/first/more") == "More 24.0 53.0"
+    t.numbers(t.slot("tabs/home/~head"), E_LAYOUT, [0.0, 0.0, 0.0, 0.0])
+    assert t.text("tabs/me/nav/first/more") == "More 24.0 53.0"
+}
+
+test "a screen over the tabs has the room of the phone" {
+    for (look, ios, android) in [(Presentation.Push, "More 59.0 83.0", "More 59.0 0.0"), (Presentation.Sheet, "More 59.0 34.0", "More 59.0 0.0"), (Presentation.FullScreen, "More 59.0 34.0", "More 59.0 0.0")] {
+        assert places(.Ios, Places { at: .Me, deep: true, look }).text("tabs/me/nav/second/label") == ios
+        assert places(.Android, Places { at: .Me, deep: true, look }).text("tabs/me/nav/second/label") == android
+    }
+}
+
+test "scrolling a tab to its top stops below the status bar" {
+    for (platform, top) in [(Platform.Ios, "-59.0"), (Platform.Android, "0.0")] {
+        let t = places(platform, Places {})
+        t.scroll_to("tabs/home/page", 300.0)
+        t.tap("tabs/home/page/up")
+        assert t.screen.commands[0].ends_with("scrollTo [0.0,$top,true]")
+    }
+}
+
+test "typing in a tab reaches the state" {
+    let t = places(.Ios, Places {})
+    t.type_text("tabs/home/page/name", "Ada")
+    assert t.app.state.name == "Ada"
+    assert !t.has("tabs/me/nav")
+}
+
+test "tabs take the colors of the app or of the phone" {
+    let plain = places(.Ios, Places {})
+    assert plain.prop("tabs", "tabBarTintColor") == ""
+    assert plain.prop("tabs/home", "standardAppearance") == ""
+    let red = Places { tint: rgb(0xC4122F), bar: WHITE }
+    let ios = places(.Ios, red.clone())
+    assert ios.prop("tabs", "tabBarTintColor") == "#${rgb(0xC4122F).argb}"
+    assert ios.prop("tabs/me", "standardAppearance") == "{\"tabBarBackgroundColor\":4294967295}"
+    assert ios.prop("tabs/me", "scrollEdgeAppearance") == "{\"tabBarBackgroundColor\":4294967295}"
+    let look = places(.Android, move red).prop("tabs/me", "standardAppearance")
+    assert look.contains("\"tabBarBackgroundColor\":-1,")
+    assert look.contains("\"selected\":{\"tabBarItemIconColor\":-3927505,\"tabBarItemTitleFontColor\":-3927505}")
+}
+
+test "a tab that leaves takes the Android bar with it" {
+    let ios = places(.Ios, Places { at: .List })
+    ios.scroll_to("tabs/list/rows", 5000.0)
+    let kept = ios.slot("tabs")
+    ios.app.state.extra = false
+    ios.redraw()
+    ios.settle()
+    assert ios.slot("tabs") == kept
+    assert ios.has("tabs/list/rows/100")
+    assert !ios.has("tabs/me")
+    let android = places(.Android, Places { at: .List })
+    android.scroll_to("tabs/list/rows", 5000.0)
+    let old = android.slot("tabs")
+    android.app.state.badge = "1"
+    android.redraw()
+    assert android.slot("tabs") == old
+    assert android.has("tabs/list/rows/100")
+    android.app.state.extra = false
+    android.redraw()
+    android.settle()
+    assert android.slot("tabs") != old
+    assert !android.has("tabs/me")
+    assert android.has("tabs/list/rows/0")
+    assert !android.has("tabs/list/rows/100")
+}

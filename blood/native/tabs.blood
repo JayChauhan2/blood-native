@@ -1,0 +1,223 @@
+namespace native
+
+pub struct Tabs {
+    pub tint: Color = Color { argb: 0 }
+    pub bar: Color = Color { argb: 0 }
+}
+
+pub struct Tab {
+    pub title: str = ""
+    pub symbol: str = ""
+    pub icon: str = ""
+    pub badge: str = ""
+}
+
+pub struct TabBar {
+    id: Id
+    top: f32
+    bottom: f32
+    moves: u32 = 0
+    opened: Vec<Id> = []
+    slot: u32 = NONE
+    turn: u32 = 0
+}
+
+priv const BAR: f32 = 49.0
+
+pub fn View.tabs<Msg>(mut v: View<Msg>, key: str, t: Tabs, body: |mut View<Msg>| -> ()) {
+    let android = v.env.platform is .Android
+    let i = v.begin(key, if android { V_TABS_ANDROID } else { V_TABS }, Style { flex: 1.0 })
+    defer v.close()
+    v.needs |= N_TABS
+    v.set_bool(i, K_COLLAPSABLE, false)
+    v.set_bool(i, K_REJECT_STALE_NAV_STATE_UPDATES, true)
+    if android {
+        v.set_bool(i, K_TAB_BAR_RESPECTS_IMEINSETS, true)
+    } else {
+        v.set_color(i, K_NATIVE_CONTAINER_BACKGROUND_COLOR, CLEAR)
+        if t.tint.argb != 0 { v.set_color(i, K_TAB_BAR_TINT_COLOR, t.tint) }
+    }
+    let at = v.tab_bar(v.tree.nodes[i.to_u64()].id)
+    v.tab_bars[at].turn = v.turn
+    if !v.skips() { body(mut v) }
+    let open = v.tree.open_tab(i)
+    if open == NONE {
+        v.tree.nodes[i.to_u64()].view = V_VIEW
+        return
+    }
+    let name = quoted(v.tree.attr_str(open, K_SCREEN_KEY))
+    v.set_json(i, K_NAV_STATE_REQUEST, "{\"selectedScreenKey\":$name,\"baseProvenance\":${v.tab_bars[at].moves}}")
+    v.tab_colors(i, t, android)
+}
+
+pub fn View.tab<Msg>(mut v: View<Msg>, key: str, t: Tab, open: bool, move msg: Msg, body: |mut View<Msg>| -> ()) {
+    let android = v.env.platform is .Android
+    let bar = v.tab_bar(v.parent_id())
+    let i = v.begin(key, if android { V_TAB_ANDROID } else { V_TAB }, FILL)
+    defer v.close()
+    v.tree.nodes[i.to_u64()].press = v.keep(move msg)
+    if !open { v.tree.nodes[i.to_u64()].flags |= F_CLOSED }
+    v.set_bool(i, K_COLLAPSABLE, false)
+    v.set_str(i, K_SCREEN_KEY, key)
+    v.set_str(i, K_TITLE, t.title)
+    if !android { v.set_bool(i, K_IS_TITLE_UNDEFINED, false) }
+    if t.badge.len() > 0 { v.set_str(i, K_BADGE_VALUE, t.badge) }
+    v.tab_icon(i, t)
+    v.set_json(i, K_SPECIAL_EFFECTS, "{\"repeatedTabSelection\":{\"popToRoot\":false,\"scrollToTop\":true}}")
+    let id = v.tree.nodes[i.to_u64()].id
+    let seen = v.tab_bars[bar].opened.contains(id)
+    if open && !seen { v.tab_bars[bar].opened.push(id) }
+    if (open || seen) && !v.skips() { v.tab_page(i, bar, open, body) }
+}
+
+priv fn View.tab_icon<Msg>(mut v: View<Msg>, i: u32, t: Tab) {
+    if v.env.platform is .Ios && t.symbol.len() > 0 {
+        v.set_name(i, K_ICON_TYPE, S_SF_SYMBOL)
+        v.set_str(i, K_ICON_RESOURCE_NAME, t.symbol)
+        return
+    }
+    if t.icon.len() == 0 { return }
+    match v.env.platform {
+        .Ios => {
+            v.set_name(i, K_ICON_TYPE, S_IMAGE)
+            v.set_name(i, K_ICON_IMAGE_RENDERING_MODE, S_TEMPLATE)
+            v.set_picture(i, K_ICON_IMAGE_SOURCE, t.icon)
+        }
+        .Android => v.set_picture(i, K_IMAGE_ICON_RESOURCE, t.icon)
+        .Web => v.set_asset(i, K_SOURCE, t.icon)
+    }
+}
+
+priv fn View.tab_page<Msg>(mut v: View<Msg>, i: u32, bar: u64, open: bool, body: |mut View<Msg>| -> ()) {
+    let env = v.env
+    let under_bar = v.under_bar
+    let slides = v.slides
+    let head = v.head
+    let icons = v.bar
+    let top_icons = v.top_bar
+    let parts = v.parts.clone()
+    v.top_bar = .None
+    if env.platform is .Ios {
+        v.env.top = v.tab_bars[bar].top
+        v.env.bottom = v.tab_bars[bar].bottom
+        v.head = v.env.top
+        v.under_bar = i
+        body(mut v)
+        v.tab_room()
+    } else {
+        let page = v.wrap("~page", V_SAFE_AREA, Style { flex: 1.0 })
+        v.set_json(page, K_EDGES, "{\"top\":false,\"right\":false,\"bottom\":true,\"left\":false}")
+        v.env.bottom = 0.0
+        v.env.keyboard = 0.0
+        v.under_bar = NONE
+        body(mut v)
+        v.close()
+    }
+    v.env = env
+    v.under_bar = under_bar
+    v.slides = slides
+    v.head = head
+    if open {
+        if v.top_bar is .Some(own) { v.bar = own }
+    } else {
+        v.bar = icons
+        v.top_bar = top_icons
+        v.parts = move parts
+    }
+}
+
+priv fn View.tab_room<Msg>(mut v: View<Msg>) {
+    v.needs |= N_LAYOUT
+    let head = v.wrap("~head", V_SAFE_AREA, Style { position: .Absolute, top: 0.0, left: 0.0 })
+    v.set_json(head, K_EDGES, "{\"top\":true,\"right\":false,\"bottom\":false,\"left\":false}")
+    v.set_bool(head, K_ON_LAYOUT, true)
+    let foot = v.leaf("~foot", V_SAFE_AREA, Style {})
+    v.set_json(foot, K_EDGES, "{\"top\":false,\"right\":false,\"bottom\":true,\"left\":false}")
+    v.close()
+}
+
+priv fn View.tab_colors<Msg>(mut v: View<Msg>, bar: u32, t: Tabs, android: bool) {
+    let look = if android { android_look(t) } else if t.bar.argb != 0 { "{\"tabBarBackgroundColor\":${t.bar.argb}}" } else { "" }
+    if look.len() == 0 { return }
+    let at = bar + 1
+    while at < v.tree.nodes.len().to_u32() {
+        v.set_json(at, K_STANDARD_APPEARANCE, look)
+        if !android { v.set_json(at, K_SCROLL_EDGE_APPEARANCE, look) }
+        at = v.tree.nodes[at.to_u64()].end
+    }
+}
+
+priv fn android_look(t: Tabs) -> str {
+    let out = "{\"tabBarItemLabelVisibilityMode\":\"labeled\""
+    if t.bar.argb != 0 { out.push(",\"tabBarBackgroundColor\":${t.bar.signed()}") }
+    if t.tint.argb != 0 {
+        let ink = t.tint.signed()
+        out.push(",\"selected\":{\"tabBarItemIconColor\":$ink,\"tabBarItemTitleFontColor\":$ink}")
+        out.push(",\"tabBarItemActiveIndicatorColor\":${t.tint.fade(0.16).signed()},\"tabBarItemRippleColor\":${t.tint.fade(0.12).signed()}")
+    }
+    out.push("}")
+    out
+}
+
+priv fn Color.signed(c: Color) -> i64 { if c.argb > 0x7FFF_FFFF { c.argb.to_i64() - 0x1_0000_0000 } else { c.argb.to_i64() } }
+
+priv fn Tree.open_tab(t: Tree, bar: u32) -> u32 {
+    let first = NONE
+    let at = bar.to_u64() + 1
+    while at < t.nodes.len() {
+        if t.nodes[at].flags & F_CLOSED == 0 { return at.to_u32() }
+        if first == NONE { first = at.to_u32() }
+        at = t.nodes[at].end.to_u64()
+    }
+    first
+}
+
+priv fn View.tab_bar<Msg>(mut v: View<Msg>, id: Id) -> u64 {
+    for i in 0..v.tab_bars.len() {
+        if v.tab_bars[i].id == id { return i }
+    }
+    v.tab_bars.push(TabBar { id, top: if v.under_bar == NONE { v.env.top } else { 0.0 }, bottom: v.env.bottom + BAR })
+    v.tab_bars.len() - 1
+}
+
+pub fn View.keep_tab_bars<Msg>(mut v: View<Msg>) {
+    let turn = v.turn
+    v.tab_bars.retain { b => b.turn == turn }
+    for i in 0..v.tab_bars.len() {
+        let id = v.tab_bars[i].id
+        let slot = v.tree.nodes[v.tree.find(id).to_u64()].slot
+        if slot != v.tab_bars[i].slot { v.rewind(id) }
+        v.tab_bars[i].slot = slot
+    }
+}
+
+priv fn View.rewind<Msg>(mut v: View<Msg>, bar: Id) {
+    for i in 0..v.scrolls.len() {
+        if v.scrolls[i].y == 0.0 || !v.tree.inside(v.tree.find(v.scrolls[i].id), bar) { continue }
+        v.scrolls[i].y = 0.0
+        v.moving = true
+    }
+}
+
+pub fn Runtime.tab_moved<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native, on: fn(mut S, move Msg, mut Cmds<Msg>) -> ()) {
+    let at = r.view.tree.find_slot(e.slot)
+    if at == NONE { return }
+    let id = r.view.tree.nodes[at.to_u64()].id
+    let bar = r.view.tab_bar(id)
+    r.view.tab_bars[bar].moves = e.n[0].to_u32()
+    if e.by == "programmatic-js" { return }
+    let tab = r.view.tree.find(id.child(e.text))
+    if tab != NONE { r.dispatch(r.view.msgs[r.view.tree.nodes[tab.to_u64()].press.to_u64()].clone(), on) }
+}
+
+pub fn Runtime.tab_room<S: std.Storable, Msg: std.Clone + std.Storable>(mut r: Runtime<S, Msg>, e: Native) {
+    let head = r.view.tree.find_slot(e.slot)
+    if head == NONE { return }
+    let tab = r.view.tree.nodes[head.to_u64()].parent.to_u64()
+    if r.view.tree.nodes[tab].view != V_TAB || r.view.tree.nodes[tab].flags & F_CLOSED != 0 { return }
+    let bar = r.view.tab_bar(r.view.tree.nodes[r.view.tree.nodes[tab].parent.to_u64()].id)
+    if r.view.tab_bars[bar].top == e.n[1] && r.view.tab_bars[bar].bottom == e.n[3] { return }
+    r.view.tab_bars[bar].top = e.n[1]
+    r.view.tab_bars[bar].bottom = e.n[3]
+    r.dirty = true
+}

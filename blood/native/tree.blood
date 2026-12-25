@@ -9,6 +9,7 @@ pub const F_LIST: u32 = 8
 pub const F_SWITCH: u32 = 16
 pub const F_SCREEN: u32 = 32
 pub const F_LABEL: u32 = 64
+pub const F_CLOSED: u32 = 128
 pub const F_FOREIGN: u32 = 256
 
 pub const F_TOUCHED: u32 = F_PRESS | F_SCROLL | F_FIELD | F_SWITCH | F_FOREIGN
@@ -37,6 +38,8 @@ pub struct Node {
     signal: u32 = NONE
     flags: u32 = 0
 }
+
+fn Node.takes_back(n: Node) -> bool { n.flags & F_SCREEN != 0 || n.view == V_TAB || n.view == V_TAB_ANDROID }
 
 pub struct Tree {
     nodes: Vec<Node> = []
@@ -177,8 +180,21 @@ priv fn write_children(mut w: Wire, t: Tree, node: u64) {
     w.words[count_at] = n
 }
 
+priv fn same_children(old: Tree, from: u64, new: Tree, to: u64) -> bool {
+    let a = from + 1
+    let b = to + 1
+    let last = old.nodes[from].end.to_u64()
+    let end = new.nodes[to].end.to_u64()
+    while a < last && b < end && old.nodes[a].id == new.nodes[b].id {
+        a = old.nodes[a].end.to_u64()
+        b = new.nodes[b].end.to_u64()
+    }
+    a == last && b == end
+}
+
 priv fn can_reuse(old: Tree, from: u64, new: Tree, to: u64) -> bool {
     let view = new.nodes[to].view
+    if view == V_TABS_ANDROID { return same_children(old, from, new, to) }
     if view < V_SVG_GROUP || view > V_SVG_LINE { return true }
     let f = from.to_u32()
     let t = to.to_u32()

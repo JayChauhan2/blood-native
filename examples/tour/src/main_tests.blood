@@ -61,3 +61,38 @@ test "back goes up one screen at a time" {
     assert !t.has("nav/deep3")
     assert t.has("nav/deep2")
 }
+
+test "the state decides which tab is open" {
+    let t = opened()
+    t.tap("nav/home/page/8")
+    t.open_tab("nav/page/page/rows")
+    assert t.has("nav/page/page/rows/rows/0/number")
+    t.open_tab("nav/page/page/count")
+    t.flip("nav/page/page/count/page/choices/stay/on", true)
+    t.open_tab("nav/page/page/rows")
+    assert t.app.state.tab == 0
+}
+
+test "the badge counts and goes away" {
+    let t = opened()
+    t.tap("nav/home/page/8")
+    assert t.prop("nav/page/page/count", "badgeValue") == ""
+    for _ in 0..9 { t.tap("nav/page/page/count/page/choices/add") }
+    assert t.prop("nav/page/page/count", "badgeValue") == "9"
+    t.tap("nav/page/page/count/page/choices/add")
+    assert t.prop("nav/page/page/count", "badgeValue") == ""
+}
+
+test "a tab keeps its screens until you tap it twice" {
+    let t = opened()
+    t.tap("nav/home/page/8")
+    t.open_tab("nav/page/page/deeper")
+    t.tap("nav/page/page/deeper/nav/1/page/deeper")
+    t.open_tab("nav/page/page/rows")
+    t.open_tab("nav/page/page/deeper")
+    assert t.has("nav/page/page/deeper/nav/2")
+    t.open_tab("nav/page/page/deeper")
+    assert !t.has("nav/page/page/deeper/nav/2")
+    t.back()
+    assert !t.has("nav/page")
+}

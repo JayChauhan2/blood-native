@@ -20,6 +20,9 @@ pub struct State {
     playing: bool = false
     video_ready: bool = false
     video_missing: bool = false
+    tab: u64 = 0
+    count: u64 = 0
+    stay: bool = false
 }
 
 @derive(Eq)
@@ -46,9 +49,13 @@ pub enum Msg {
     Play
     VideoReady
     VideoMissing
+    Tab(u64)
+    Count
+    Stay(bool)
 }
 
-pub const PAGES: [str; 8] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO"]
+pub const PAGES: [str; 9] = ["SPRINGS", "LISTS", "SHEETS", "STYLE", "SCREENS", "HAPTICS", "EVENTS", "VIDEO", "TABS"]
+const TABS: i64 = 8
 
 pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
     match move msg {
@@ -58,8 +65,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             s.depth = 1
             s.playing = false
             s.video_ready = false
+            s.tab = 0
         }
-        .Close => { if s.depth > 1 { s.depth -= 1 } else { s.open = -1 } }
+        .Close => { if s.depth > 1 && (s.open != TABS || s.tab == 2) { s.depth -= 1 } else { s.open = -1 } }
         .Motion(i) => {
             s.motion = i
             s.up = !s.up
@@ -105,6 +113,9 @@ pub fn on(mut s: State, move msg: Msg, mut cmds: native.Cmds<Msg>) {
             if s.playing { cmds.view_call(VIDEO, "player.play", "[]") }
         }
         .VideoMissing => { s.video_missing = true }
+        .Tab(i) => { if i == s.tab { s.depth = 1 } else if s.stay { cmds.haptic(.Error) } else { s.tab = i } }
+        .Count => { s.count = (s.count + 1) % 10 }
+        .Stay(on) => { s.stay = on }
     }
 }
 
@@ -130,12 +141,13 @@ pub fn draw(s: State, mut v: native.View<Msg>) {
                 2 => sheets(mut v, look)
                 3 => style(s, mut v, look)
                 4 => screens(1, mut v, look)
+                5 => haptics(mut v, look)
                 6 => events(s, mut v, look)
                 7 => video(s, mut v, look)
-                _ => haptics(mut v, look)
+                _ => tabs(s, mut v, look)
             }
         }
-        for i in 2..s.depth + 1 {
+        for i in 2..if s.open == TABS { 2 } else { s.depth + 1 } {
             v.screen("deep$i", native.Screen { tint: look.blood, background: look.paper }) { v =>
                 v.on_back(.Close)
                 screens(i, mut v, look)

@@ -1,0 +1,41 @@
+namespace app
+
+pub fn tabs(s: State, mut v: native.View<Msg>, look: Look) {
+    v.tabs("page", native.Tabs { tint: look.blood }) { v =>
+        let badge = if s.count > 0 { "${s.count}" } else { "" }
+        v.tab("count", native.Tab { title: "Count", symbol: "number", icon: "count.png", badge }, s.tab == 0, .Tab(0)) { v => count(s, mut v, look) }
+        v.tab("rows", native.Tab { title: "Rows", symbol: "list.bullet", icon: "rows.png" }, s.tab == 1, .Tab(1)) { v => rows(mut v, look) }
+        v.tab("deeper", native.Tab { title: "Deeper", symbol: "square.stack.fill", icon: "deeper.png" }, s.tab == 2, .Tab(2)) { v =>
+            v.stack("nav") { v =>
+                for i in 1..s.depth + 1 {
+                    v.screen("$i", native.Screen { header: false, background: look.paper }) { v =>
+                        if i > 1 { v.on_back(.Close) }
+                        screens(i, mut v, look)
+                    }
+                }
+            }
+        }
+    }
+}
+
+priv fn count(s: State, mut v: native.View<Msg>, look: Look) {
+    let bottom = v.env.bottom + 12.0
+    v.col("page", native.Style { padding_bottom: bottom, ..PAGE }) { v =>
+        heading(mut v, look, "TABS", "The bar is the phone's own. The state says which tab is open.")
+        v.col("stage", native.Style { flex: 1.0, align: .Center, justify: .Center }) { v =>
+            v.text("number", "${s.count}", native.Style { font: look.anton, font_size: 200.0, line_height: 254.0, color: look.blood })
+        }
+        v.col("choices", native.Style { gap: 18.0 }) { v =>
+            option(mut v, "stay", "Stay on this tab", s.stay, look) { on => .Stay(on) }
+            v.button("add", "Add one", .Count, look.button())
+        }
+    }
+}
+
+priv fn rows(mut v: native.View<Msg>, look: Look) {
+    let top = v.env.top + 4.0
+    let bottom = v.env.bottom + 16.0
+    v.list("rows", 100, ROW, native.Style { flex: 1.0, padding_x: 24.0, padding_top: top, padding_bottom: bottom }) { v, i =>
+        v.text("number", "${i + 1}", native.Style { font: look.anton, font_size: 34.0, line_height: 46.0, color: look.ink, tabular: true })
+    }
+}

@@ -18,7 +18,7 @@ pub fn form(s: State, mut v: native.View<Msg>, look: Look) {
     }
 }
 
-priv fn option(mut v: native.View<Msg>, key: str, words: str, on: bool, look: Look, send: |bool| -> Msg) {
+pub fn option(mut v: native.View<Msg>, key: str, words: str, on: bool, look: Look, send: |bool| -> Msg) {
     v.row(key, native.Style { justify: .Between }) { v =>
         v.text("words", words, native.Style { font_size: 18.0, line_height: 25.0, color: look.ink })
         v.switch("on", on, look.blood, send)

@@ -54,6 +54,15 @@ body { display: grid; place-items: center; background: light-dark(#e9e4e4, #1410
 .bn-part { position: absolute !important; bottom: 5px; }
 .bn-left { left: 10px; }
 .bn-right { right: 10px; }
+.bn-tabs, .bn-pages, .bn-tab { position: relative; display: flex; flex-direction: column; min-height: 0; }
+.bn-pages { flex: 1; }
+.bn-tab[inert] { visibility: hidden; }
+.bn-bar { display: flex; flex-shrink: 0; height: calc(49px + var(--inset-bottom) * 1px); padding-bottom: calc(var(--inset-bottom) * 1px); border-top: .5px solid light-dark(rgba(0, 0, 0, .2), rgba(255, 255, 255, .18)); background: light-dark(#f9f9f9, #161616); }
+.bn-bar button { position: relative; flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; padding: 0; border: 0; background: none; color: light-dark(#6b6b70, #98989f); font: 500 10px system-ui; }
+.bn-bar button[aria-current] { color: var(--tint, light-dark(#007aff, #0a84ff)); }
+.bn-bar button:focus-visible { outline-offset: -2px; }
+.bn-bar i { width: 24px; height: 24px; background: currentColor; mask: center / contain no-repeat; }
+.bn-bar b { position: absolute; top: 3px; left: calc(50% + 5px); min-width: 17px; padding: 0 4px; border-radius: 9px; background: #e0202b; color: #fff; font: 500 12px/17px system-ui; }
 .bn-ask { border: 0; border-radius: 26px; padding: 20px; width: 290px; background: light-dark(#fff, #242021); }
 .bn-ask p { margin: 6px 0 16px; font-size: 15px; color: #8e8689; }
 .bn-ask button { width: 100%; height: 46px; margin-top: 8px; border: 0; border-radius: 23px; font: 600 16px system-ui; background: light-dark(#efebec, #383234); color: inherit; }
