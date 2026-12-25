@@ -242,8 +242,12 @@ export class DomFabric {
         return make('span', 'span')
       case 'RawText':
         return make('span', 'raw')
-      case 'Image':
-        return make('div', 'image')
+      case 'Image': {
+        const image = make('img', 'image') as HTMLImageElement
+        image.alt = ''
+        image.draggable = false
+        return image
+      }
       case 'ActivityIndicatorView':
         return make('div', 'spinner')
       case 'ScrollView': {
@@ -293,8 +297,13 @@ export class DomFabric {
       const fit = props.meetOrSlice ?? 0
       element.setAttribute('preserveAspectRatio', fit === 2 ? 'none' : `${props.align ?? 'xMidYMid'} ${MEET_OR_SLICE[fit] ?? 'meet'}`)
     } else if (family.view === 'Image') {
-      if (props.source?.[0]?.uri) next.backgroundImage = picture(props.source)
-      next.backgroundSize = props.resizeMode === 'stretch' ? '100% 100%' : (props.resizeMode ?? 'cover')
+      const fit = props.resizeMode ?? 'cover'
+      const uri = props.source?.[0]?.uri
+      if (uri !== family.shown?.props.source?.[0]?.uri) {
+        say(element, 'srcset', fit === 'center' ? '' : sharper(props.source))
+        say(element, 'src', uri)
+      }
+      next.objectFit = fit === 'center' ? 'scale-down' : fit === 'stretch' ? 'fill' : fit
     } else if (family.view === 'TextInput') {
       const input = element as HTMLInputElement
       input.placeholder = props.placeholder ?? ''
@@ -482,9 +491,8 @@ export class DomFabric {
 
 const pressable = (props: Props): boolean => props.accessible === true && props.collapsable === false
 
-function picture(sources: Props[]): string {
-  const urls = sources.map(({ uri }) => `url(${JSON.stringify(uri)})`)
-  return urls.length === 1 ? urls[0] : `image-set(${urls.map((url, at) => `${url} ${sources[at].scale}x`).join(', ')})`
+function sharper(sources: Props[] = []): string {
+  return sources.length < 2 ? '' : sources.map(({ uri, scale }) => `${uri.replace(/\s/g, '%20')} ${scale}x`).join(', ')
 }
 
 function merge(before: Props, change: Props): Props {
